@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "347599552291",
+    "project_id": "kimarif-tic-tac-toe",
+    "storage_bucket": "kimarif-tic-tac-toe.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:347599552291:android:762dfdc11d84bf01b1d696",
+        "android_client_info": {
+          "package_name": "com.example.advanced_tic_tac_toe"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCnqPvccrFcnD53Ak6U0i_uLU-PvfJrdFA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

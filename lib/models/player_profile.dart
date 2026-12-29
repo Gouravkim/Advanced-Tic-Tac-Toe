@@ -1,0 +1,128 @@
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
+
+class PlayerProfile {
+  String name;
+  int coins;
+  int wins;
+  int losses;
+  int draws;
+  int winStreak;        // 👈 ADD THIS
+  int bestStreak;       // 👈 ADD THIS
+  String selectedWallpaper;
+  String selectedXSymbol;
+  String selectedOSymbol;
+  List<String> unlockedWallpapers;
+  List<String> unlockedXSymbols;
+  List<String> unlockedOSymbols;
+  DateTime lastLoginDate;  // 👈 ADD THIS
+  int dailyRewardStreak;   // 👈 ADD THIS
+
+  PlayerProfile({
+    this.name = 'Player 1',
+    this.coins = 100,
+    this.wins = 0,
+    this.losses = 0,
+    this.draws = 0,
+    this.winStreak = 0,      // 👈 ADD THIS
+    this.bestStreak = 0,     // 👈 ADD THIS
+    this.selectedWallpaper = 'default',
+    this.selectedXSymbol = 'default',
+    this.selectedOSymbol = 'default',
+    List<String>? unlockedWallpapers,
+    List<String>? unlockedXSymbols,
+    List<String>? unlockedOSymbols,
+    DateTime? lastLoginDate,   // 👈 ADD THIS
+    this.dailyRewardStreak = 0, // 👈 ADD THIS
+  })  : unlockedWallpapers = unlockedWallpapers ?? ['default'],
+        unlockedXSymbols = unlockedXSymbols ?? ['default'],
+        unlockedOSymbols = unlockedOSymbols ?? ['default'],
+        lastLoginDate = lastLoginDate ?? DateTime.now();
+
+  int get totalGames => wins + losses + draws;
+  double get winRate => totalGames > 0 ? (wins / totalGames) * 100 : 0;
+  
+  // 👇 ADD THIS METHOD
+  int get comboBonus {
+    if (winStreak >= 5) return 50;
+    if (winStreak >= 3) return 25;
+    if (winStreak >= 2) return 15;
+    return 10;
+  }
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'coins': coins,
+    'wins': wins,
+    'losses': losses,
+    'draws': draws,
+    'winStreak': winStreak,        // 👈 ADD THIS
+    'bestStreak': bestStreak,      // 👈 ADD THIS
+    'selectedWallpaper': selectedWallpaper,
+    'selectedXSymbol': selectedXSymbol,
+    'selectedOSymbol': selectedOSymbol,
+    'unlockedWallpapers': unlockedWallpapers,
+    'unlockedXSymbols': unlockedXSymbols,
+    'unlockedOSymbols': unlockedOSymbols,
+    'lastLoginDate': lastLoginDate.toIso8601String(),  // 👈 ADD THIS
+    'dailyRewardStreak': dailyRewardStreak,  // 👈 ADD THIS
+  };
+
+  factory PlayerProfile.fromJson(Map<String, dynamic> json) => PlayerProfile(
+    name: json['name'] ?? 'Player 1',
+    coins: json['coins'] ?? 100,
+    wins: json['wins'] ?? 0,
+    losses: json['losses'] ?? 0,
+    draws: json['draws'] ?? 0,
+    winStreak: json['winStreak'] ?? 0,      // 👈 ADD THIS
+    bestStreak: json['bestStreak'] ?? 0,    // 👈 ADD THIS
+    selectedWallpaper: json['selectedWallpaper'] ?? 'default',
+    selectedXSymbol: json['selectedXSymbol'] ?? 'default',
+    selectedOSymbol: json['selectedOSymbol'] ?? 'default',
+    unlockedWallpapers: List<String>.from(json['unlockedWallpapers'] ?? ['default']),
+    unlockedXSymbols: List<String>.from(json['unlockedXSymbols'] ?? ['default']),
+    unlockedOSymbols: List<String>.from(json['unlockedOSymbols'] ?? ['default']),
+    lastLoginDate: json['lastLoginDate'] != null 
+        ? DateTime.parse(json['lastLoginDate']) 
+        : DateTime.now(),  // 👈 ADD THIS
+    dailyRewardStreak: json['dailyRewardStreak'] ?? 0,  // 👈 ADD THIS
+  );
+}
+
+class Achievement {
+  final String id;
+  final String title;
+  final String description;
+  final int coinReward;
+  final bool isUnlocked;
+  final DateTime? unlockedAt;
+
+  Achievement({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.coinReward,
+    this.isUnlocked = false,
+    this.unlockedAt,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'description': description,
+    'coinReward': coinReward,
+    'isUnlocked': isUnlocked,
+    'unlockedAt': unlockedAt?.toIso8601String(),
+  };
+
+  factory Achievement.fromJson(Map<String, dynamic> json) => Achievement(
+    id: json['id'],
+    title: json['title'],
+    description: json['description'],
+    coinReward: json['coinReward'],
+    isUnlocked: json['isUnlocked'] ?? false,
+    unlockedAt: json['unlockedAt'] != null 
+        ? DateTime.parse(json['unlockedAt']) 
+        : null,
+  );
+}
