@@ -153,6 +153,15 @@ class GameState extends ChangeNotifier {
     return false;
   }
 
+  /// Ends the round with no winner.
+  void declareDraw() {
+    phase = GamePhase.gameOver;
+    currentWinner = null;
+    selectedPieceRow = null;
+    selectedPieceCol = null;
+    notifyListeners();
+  }
+
   // Public checkWin method for AI
   bool checkWin() {
     for (int i = 0; i < 3; i++) {

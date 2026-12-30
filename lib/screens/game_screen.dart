@@ -1,14 +1,23 @@
-import 'dart:ui';
+import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flame/game.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:confetti/confetti.dart';
-import '../game/game.dart';
+import 'package:provider/provider.dart';
+
+import '../arena/arena_board.dart';
+import '../arena/arena_controller.dart';
+import '../arena/arena_style.dart';
+import '../arena/piece_dock.dart';
+import '../arena/turn_banner.dart';
+import '../home/asset_slot.dart';
+import '../models/cosmetics.dart';
 import '../game/game_state.dart';
+import '../models/game_history.dart';
 import '../models/game_mode.dart';
-import '../widgets/turn_banner_widget.dart';
+import '../services/game_state_service.dart';
 import '../services/sound_manager.dart';
+import '../ui/result_overlay.dart';
+import '../ui/royal_fx.dart';
+import 'history_screen.dart';
 
 class GameScreen extends StatefulWidget {
   final GameMode gameMode;
@@ -18,325 +27,234 @@ class GameScreen extends StatefulWidget {
   State<GameScreen> createState() => _GameScreenState();
 }
 
-// FIX 1: Changed to TickerProviderStateMixin to support multiple animations safely
-class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
-  late AdvancedTicTacToeGame _game;
-  late ConfettiController _confettiController;
-  late AnimationController _pulseController;
-  bool _hasPlayedSound = false;
+class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
+  late final ArenaController _game;
+  final _confetti = ConfettiController(duration: const Duration(seconds: 3));
+  bool _showResult = false;
+  int? _coins; // reward for the last round against the AI
 
   @override
   void initState() {
     super.initState();
-    _game = AdvancedTicTacToeGame(gameMode: widget.gameMode);
-    _confettiController = ConfettiController(duration: const Duration(seconds: 3));
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1500),
-    )..repeat(reverse: true);
-    
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      SoundManager.instance.pauseBackgroundMusic();
-    });
+    _game = ArenaController(widget.gameMode,
+        onSound: _playSound, onRoundEnd: _onRoundEnd);
+    WidgetsBinding.instance.addObserver(this);
+    SoundManager.instance.pauseBackgroundMusic();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     SoundManager.instance.resumeBackgroundMusic();
-    _confettiController.dispose();
-    _pulseController.dispose();
     _game.dispose();
+    _confetti.dispose();
     super.dispose();
   }
 
+  // stop the turn clock while the app is in the background
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          image: DecorationImage(
-            image: AssetImage('assets/images/game/game_bg.png'),
-            fit: BoxFit.cover,
-          ),
-        ),
-        child: SafeArea(
-          child: Stack(
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    state == AppLifecycleState.resumed ? _game.resume() : _game.pause();
+  }
+
+  void _playSound(ArenaSound sound, Player player) {
+    final sounds = SoundManager.instance;
+    final isX = player == Player.x;
+    switch (sound) {
+      case ArenaSound.select:
+        sounds.playPieceSelection(isX);
+      case ArenaSound.place:
+        sounds.playPiecePlacement(isX);
+      case ArenaSound.invalid:
+        sounds.playInvalidMove();
+      case ArenaSound.win:
+        sounds.playWinSound(isX);
+        if (sounds.haptics) HapticFeedback.heavyImpact();
+    }
+  }
+
+  void _onRoundEnd(Player? winner) {
+    // only games against the AI count for the profile (you are always X)
+    if (_game.board.aiPlayer != null) {
+      final service = context.read<GameStateService>();
+      service.recordGameResult(
+        widget.gameMode.displayName,
+        winner == null
+            ? GameResult.draw
+            : (winner == Player.x ? GameResult.win : GameResult.loss),
+      );
+      _coins = service.history.first.coinsEarned;
+    }
+    // wait for the winning line to be drawn
+    Future.delayed(const Duration(milliseconds: 1300), () {
+      if (!mounted || !_game.isOver) return;
+      final lost = _game.board.aiPlayer != null && winner == Player.o;
+      setState(() => _showResult = true);
+      if (winner != null && !lost) _confetti.play();
+    });
+  }
+
+  void _rematch() {
+    SoundManager.instance.playGameReset();
+    _confetti.stop();
+    setState(() => _showResult = false);
+    _game.rematch();
+  }
+
+  Future<void> _openSettings() async {
+    _game.pause();
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: kNavy,
+      builder: (sheetContext) => SafeArea(
+        child: StatefulBuilder(
+          builder: (context, setSheetState) => Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Positioned.fill(
-                child: GameWidget(
-                  game: _game,
-                  overlayBuilderMap: const <String, Widget Function(BuildContext, AdvancedTicTacToeGame)>{},
-                  backgroundBuilder: (context) => Container(color: Colors.transparent),
-                ),
-              ),
-              Column(
-                children: [
-                  _buildTopBar(),
-                  Transform.translate(
-                    offset: const Offset(0, -50),
-                    child: ListenableBuilder(
-                      listenable: _game.gameState,
-                      builder: (context, child) {
-                        final currentPlayer = _game.gameState.currentPlayer;
-                        return TurnBannerWidget(
-                          playerName: currentPlayer == Player.x ? 'PLAYER X' : 'PLAYER O',
-                        );
-                      },
-                    ),
-                  ),
-                  const Expanded(child: SizedBox.shrink()),
-                ],
-              ),
-              ListenableBuilder(
-                listenable: _game.gameState,
-                builder: (context, child) {
-                  if (_game.gameState.phase == GamePhase.gameOver && _game.gameState.currentWinner != null) {
-                    return _buildWinOverlay();
-                  }
-                  return const SizedBox.shrink();
+              SwitchListTile(
+                title: Text('SOUND', style: arenaText(18)),
+                value: !SoundManager.instance.isMuted,
+                onChanged: (_) async {
+                  await SoundManager.instance.toggleMute();
+                  // unmuting restarts the menu music; keep it off in a match
+                  await SoundManager.instance.pauseBackgroundMusic();
+                  if (context.mounted) setSheetState(() {});
                 },
+              ),
+              ListTile(
+                leading: const Icon(Icons.history, color: kGold),
+                title: Text('GAME HISTORY', style: arenaText(18)),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const HistoryScreen()),
+                ),
               ),
             ],
           ),
         ),
       ),
     );
+    if (mounted) _game.resume();
   }
 
-  Widget _buildTopBar() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          GestureDetector(
-            onTap: () {
-              SoundManager.instance.playButtonPress();
-              Navigator.pop(context);
-            },
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withOpacity(0.5), width: 2),
-              ),
-              child: const Icon(Icons.arrow_back, color: Colors.white, size: 28),
-            ),
-          ),
-          const Spacer(),
-          GestureDetector(
-            onTap: () {
-              SoundManager.instance.playButtonPress();
-              _resetGameState();
-            },
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withOpacity(0.5), width: 2),
-              ),
-              child: const Icon(Icons.refresh, color: Colors.white, size: 28),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  @override
+  Widget build(BuildContext context) {
+    final profile = context.watch<GameStateService>().profile;
+    final xp = profile.xp;
 
-  Widget _buildWinOverlay() {
-    final winner = _game.gameState.currentWinner;
-    final isXWin = winner == Player.x;
-    final victoryImage = isXWin ? 'assets/images/game/x_win_notification.png' : 'assets/images/game/o_win_notification.png';
-
-    if (!_hasPlayedSound) {
-      SoundManager.instance.playWinSound(isXWin);
-      Future.delayed(const Duration(milliseconds: 500), () {
-        SoundManager.instance.playConfetti();
-      });
-      _hasPlayedSound = true;
-      _confettiController.play();
-      HapticFeedback.heavyImpact(); // Added haptic directly here
-    }
-
-    return Container(
-      color: Colors.black.withOpacity(0.3),
-      child: Stack(
-        children: [
-          BackdropFilter(filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3), child: Container(color: Colors.transparent)),
-          Positioned.fill(
-            child: ConfettiWidget(
-              confettiController: _confettiController,
-              blastDirectionality: BlastDirectionality.explosive,
-              shouldLoop: false,
-              colors: isXWin ? [const Color(0xFF2196F3), const Color(0xFF64B5F6), Colors.white] : [const Color(0xFFFFD700), const Color(0xFFFFA000), Colors.white],
-              particleDrag: 0.05, emissionFrequency: 0.05, numberOfParticles: 50, gravity: 0.1,
-            ),
-          ),
-          Center(
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AnimatedBuilder(
-                      animation: _pulseController,
-                      builder: (context, child) {
-                        return Transform.scale(
-                          scale: 1.0 + (_pulseController.value * 0.05),
-                          child: Transform.rotate(
-                            angle: (_pulseController.value - 0.5) * 0.1,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: (isXWin ? const Color(0xFF2196F3) : const Color(0xFFFFD700)).withOpacity(0.6 + (_pulseController.value * 0.3)),
-                                    blurRadius: 80 + (_pulseController.value * 40),
-                                    spreadRadius: 40 + (_pulseController.value * 20),
-                                  ),
-                                ],
-                              ),
-                              child: child,
-                            ),
-                          ),
-                        );
-                      },
+    return Scaffold(
+      body: RoyalBackground(
+        asset: 'assets/images/bg/arena.webp',
+        child: Stack(
+          children: [
+            SafeArea(
+              // designed on a 390 x 800 canvas, then scaled to any phone
+              child: Center(
+                child: FittedBox(
+                  child: SizedBox(
+                    width: 390,
+                    height: 800,
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([_game.board, _game.hud]),
+                      builder: (context, _) => _buildArena(xp),
                     ),
-                    TweenAnimationBuilder(
-                      duration: const Duration(milliseconds: 1000),
-                      tween: Tween<double>(begin: 0.0, end: 1.0),
-                      curve: Curves.elasticOut,
-                      builder: (context, double value, child) {
-                        return Transform.scale(
-                          scale: value,
-                          child: Container(
-                            width: MediaQuery.of(context).size.width * 0.85,
-                            constraints: const BoxConstraints(maxWidth: 400, maxHeight: 400),
-                            child: Image.asset(
-                              victoryImage,
-                              fit: BoxFit.contain,
-                              errorBuilder: (context, error, stackTrace) {
-                                return Container(
-                                  padding: const EdgeInsets.all(40),
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(colors: isXWin ? [const Color(0xFF2196F3), const Color(0xFF1976D2)] : [const Color(0xFFFFD700), const Color(0xFFFFA000)], begin: Alignment.topCenter, end: Alignment.bottomCenter),
-                                    borderRadius: BorderRadius.circular(30),
-                                    border: Border.all(color: Colors.white, width: 4),
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(Icons.emoji_events, color: Color(0xFFFFD700), size: 100),
-                                      const SizedBox(height: 20),
-                                      Text(isXWin ? 'PLAYER X WINS!' : 'PLAYER O WINS!', textAlign: TextAlign.center, style: GoogleFonts.luckiestGuy(fontSize: 32, color: Colors.white)),
-                                    ],
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 50),
-                    TweenAnimationBuilder(
-                      duration: const Duration(milliseconds: 800),
-                      tween: Tween<double>(begin: 0.0, end: 1.0),
-                      curve: const Interval(0.3, 1.0, curve: Curves.elasticOut),
-                      builder: (context, double value, child) => Transform.scale(scale: value, child: child),
-                      child: GestureDetector(
-                        onTap: () {
-                          SoundManager.instance.playButtonPress();
-                          _resetGameState();
-                        },
-                        child: _build3DButton(text: 'PLAY AGAIN', icon: Icons.refresh, color: const Color(0xFF4CAF50), lightColor: const Color(0xFF66BB6A), darkColor: const Color(0xFF388E3C), width: double.infinity),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    TweenAnimationBuilder(
-                      duration: const Duration(milliseconds: 800),
-                      tween: Tween<double>(begin: 0.0, end: 1.0),
-                      curve: const Interval(0.5, 1.0, curve: Curves.elasticOut),
-                      builder: (context, double value, child) => Transform.scale(scale: value, child: child),
-                      child: GestureDetector(
-                        onTap: () {
-                          SoundManager.instance.playButtonPress();
-                          _resetGameState();
-                          Navigator.pop(context);
-                        },
-                        child: _build3DButton(text: 'BACK TO HOME', icon: Icons.home, color: const Color(0xFF757575), lightColor: const Color(0xFF9E9E9E), darkColor: const Color(0xFF616161), width: double.infinity),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+            if (_showResult) _buildResult(),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _build3DButton({required String text, required IconData icon, required Color color, required Color lightColor, required Color darkColor, required double width}) {
+  Widget _buildArena(int xp) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(top: 46, left: 0, child: PopIn(child: ArenaBanner(game: _game))),
+        Positioned(
+          top: 8,
+          left: 12,
+          right: 12,
+          child: Row(
+            children: [
+              _imageButton('back', () => Navigator.pop(context)),
+              const Spacer(),
+              _imageButton('gear', _openSettings),
+              const SizedBox(width: 10),
+              _imageButton('refresh', _rematch),
+            ],
+          ),
+        ),
+        Positioned(top: 252, left: -19.5, child: PopIn(order: 2, child: ArenaBoard(game: _game))),
+        Positioned(top: 598, left: 0, child: PopIn(order: 5, child: PieceDock(game: _game))),
+        Positioned(
+          top: 726,
+          left: 0,
+          child: ActionBar(game: _game, xp: xp, onRematch: _rematch),
+        ),
+        if (_game.hud.emote != null)
+          Positioned(
+            top: 668,
+            left: 12,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: goldFramed(kRoyal),
+              child: _emoteBubble(_game.hud.emote!),
+            ),
+          ),
+        if (_game.hud.pickerOpen)
+          Positioned(top: 662, left: 8, right: 8, child: _emotePicker()),
+      ],
+    );
+  }
+
+  Widget _imageButton(String name, VoidCallback onTap) => GestureDetector(
+        onTap: onTap,
+        child: Image.asset('assets/images/ui/$name.webp', width: 46, height: 46),
+      );
+
+  Widget _emoteBubble(String value) {
+    for (final e in emotes) {
+      if (e.id == value) return EmoteArt(emote: e, size: 54);
+    }
+    return Text(value, style: arenaText(22));
+  }
+
+  Widget _emotePicker() {
+    final owned = context.read<GameStateService>().profile.ownedEmotes;
     return Container(
-      width: width,
-      height: 65,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(color: color.withOpacity(0.6), blurRadius: 12, offset: const Offset(0, 6), spreadRadius: 2),
-          BoxShadow(color: Colors.white.withOpacity(0.4), blurRadius: 8, offset: const Offset(0, -3), spreadRadius: 1),
-        ],
-      ),
-      child: Stack(
+      height: 60,
+      decoration: goldFramed(kNavy),
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         children: [
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [lightColor, color, darkColor], begin: Alignment.topCenter, end: Alignment.bottomCenter),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.8), width: 2),
+          for (final e in emotes.where((e) => owned.contains(e.id)))
+            GestureDetector(
+              onTap: () => _game.hud.showEmote(e.id),
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: EmoteArt(emote: e, size: 38),
+              ),
             ),
-          ),
-          Container(
-            height: 25,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [Colors.white.withOpacity(0.4), Colors.white.withOpacity(0.1)], begin: Alignment.topCenter, end: Alignment.bottomCenter),
-              borderRadius: const BorderRadius.only(topLeft: Radius.circular(20), topRight: Radius.circular(20)),
-            ),
-          ),
-          Center(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: Colors.white, size: 30, shadows: [Shadow(color: Colors.black.withOpacity(0.4), offset: const Offset(0, 2), blurRadius: 4)]),
-                const SizedBox(width: 15),
-                Text(text, style: GoogleFonts.luckiestGuy(fontSize: 28, color: Colors.white, letterSpacing: 1.5, shadows: [Shadow(color: Colors.black.withOpacity(0.5), offset: const Offset(0, 3), blurRadius: 6)])),
-              ],
-            ),
-          ),
         ],
       ),
     );
   }
 
-  // FIX 2: Reuse controllers instead of recreating them to prevent "Multiple Tickers" error
-  void _resetGameState() {
-    _confettiController.stop();
-    _pulseController.stop();
-    _pulseController.reset(); 
-    _hasPlayedSound = false;
-    SoundManager.instance.playGameReset();
-    
-    setState(() {
-      _game = AdvancedTicTacToeGame(gameMode: widget.gameMode);
-    });
-    
-    // Just restart the existing animation
-    _pulseController.repeat(reverse: true);
+  Widget _buildResult() {
+    final profile = context.read<GameStateService>().profile;
+    return ResultOverlay(
+      winner: _game.board.currentWinner,
+      vsAi: _game.board.aiPlayer != null,
+      coins: _coins,
+      champion: championById(profile.champion),
+      confetti: _confetti,
+      onRematch: _rematch,
+      onHome: () => Navigator.pop(context),
+    );
   }
 }

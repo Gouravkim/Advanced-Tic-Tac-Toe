@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'screens/home_screen.dart';
 import 'services/sound_manager.dart';
+import 'ui/royal_fx.dart';
 
 // ⚠️ CRITICAL: You MUST import your GameStateService here! 
 // Uncomment the line below and adjust the path to match your actual file location:
@@ -21,7 +22,7 @@ void main() async {
   runApp(
     // 2. Provide GameStateService so home_screen.dart can find it
     ChangeNotifierProvider(
-      create: (_) => GameStateService(), // <-- Ensure this matches your original service class name
+      create: (_) => GameStateService()..initialize(), // loads saved progress // <-- Ensure this matches your original service class name
       child: const AdvancedTicTacToeApp(),
     ),
   );
@@ -47,7 +48,14 @@ class AdvancedTicTacToeApp extends StatelessWidget {
     return MaterialApp(
       title: 'Advanced Tic-Tac-Toe',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(primarySwatch: Colors.blue),
+      theme: ThemeData(
+        primarySwatch: Colors.blue,
+        pageTransitionsTheme: const PageTransitionsTheme(builders: {
+          TargetPlatform.android: RoyalPageTransitions(),
+          TargetPlatform.iOS: RoyalPageTransitions(),
+          TargetPlatform.windows: RoyalPageTransitions(),
+        }),
+      ),
       home: const HomeScreen(),
     );
   }

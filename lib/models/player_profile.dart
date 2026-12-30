@@ -17,6 +17,12 @@ class PlayerProfile {
   List<String> unlockedOSymbols;
   DateTime lastLoginDate;  // 👈 ADD THIS
   int dailyRewardStreak;   // 👈 ADD THIS
+  String banner;
+  List<String> ownedBanners;
+  List<String> ownedEmotes;
+  String champion;
+  List<String> ownedChampions;
+  String lastGiftDate; // yyyy-mm-dd of the last free gift
 
   PlayerProfile({
     this.name = 'Player 1',
@@ -34,10 +40,23 @@ class PlayerProfile {
     List<String>? unlockedOSymbols,
     DateTime? lastLoginDate,   // 👈 ADD THIS
     this.dailyRewardStreak = 0, // 👈 ADD THIS
+    this.banner = 'royal',
+    List<String>? ownedBanners,
+    List<String>? ownedEmotes,
+    this.lastGiftDate = '',
+    this.champion = 'blue_king',
+    List<String>? ownedChampions,
   })  : unlockedWallpapers = unlockedWallpapers ?? ['default'],
         unlockedXSymbols = unlockedXSymbols ?? ['default'],
         unlockedOSymbols = unlockedOSymbols ?? ['default'],
-        lastLoginDate = lastLoginDate ?? DateTime.now();
+        lastLoginDate = lastLoginDate ?? DateTime.now(),
+        ownedBanners = ownedBanners ?? ['royal'],
+        ownedEmotes = ownedEmotes ?? ['thumbs', 'laugh', 'cheer'],
+        ownedChampions = ownedChampions ?? ['blue_king', 'red_king'];
+
+  int get xp => wins * 30 + draws * 15 + losses * 5;
+  int get level => 1 + xp ~/ 100;
+  int get trophies => wins * 30;
 
   int get totalGames => wins + losses + draws;
   double get winRate => totalGames > 0 ? (wins / totalGames) * 100 : 0;
@@ -66,6 +85,12 @@ class PlayerProfile {
     'unlockedOSymbols': unlockedOSymbols,
     'lastLoginDate': lastLoginDate.toIso8601String(),  // 👈 ADD THIS
     'dailyRewardStreak': dailyRewardStreak,  // 👈 ADD THIS
+    'banner': banner,
+    'ownedBanners': ownedBanners,
+    'ownedEmotes': ownedEmotes,
+    'lastGiftDate': lastGiftDate,
+    'champion': champion,
+    'ownedChampions': ownedChampions,
   };
 
   factory PlayerProfile.fromJson(Map<String, dynamic> json) => PlayerProfile(
@@ -86,6 +111,20 @@ class PlayerProfile {
         ? DateTime.parse(json['lastLoginDate']) 
         : DateTime.now(),  // 👈 ADD THIS
     dailyRewardStreak: json['dailyRewardStreak'] ?? 0,  // 👈 ADD THIS
+    banner: json['banner'] ?? 'royal',
+    ownedBanners: json['ownedBanners'] == null
+        ? null
+        : List<String>.from(json['ownedBanners']),
+    ownedEmotes: json['ownedEmotes'] == null
+        ? null
+        // the free emotes are always added, also for older saves
+        : {...List<String>.from(json['ownedEmotes']), 'thumbs', 'laugh', 'cheer'}
+            .toList(),
+    champion: json['champion'] ?? 'blue_king',
+    ownedChampions: json['ownedChampions'] == null
+        ? null
+        : List<String>.from(json['ownedChampions']),
+    lastGiftDate: json['lastGiftDate'] ?? '',
   );
 }
 

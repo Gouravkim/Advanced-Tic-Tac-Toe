@@ -165,4 +165,51 @@ class GameStateService extends ChangeNotifier {
     
     await addCoins(reward);
   }
+
+  static const int giftCoins = 100;
+
+  String get _today => DateTime.now().toIso8601String().substring(0, 10);
+
+  bool get canClaimGift => !_isLoading && _profile.lastGiftDate != _today;
+
+  Future<void> claimGift() async {
+    if (!canClaimGift) return;
+    _profile.lastGiftDate = _today;
+    await addCoins(giftCoins);
+  }
+
+  /// Buys a banner or emote. Returns false if it cannot be bought.
+  Future<bool> buyCosmetic(String id, int price, {required bool isBanner}) async {
+    final owned = isBanner ? _profile.ownedBanners : _profile.ownedEmotes;
+    if (_isLoading || owned.contains(id) || _profile.coins < price) return false;
+    _profile.coins -= price;
+    owned.add(id);
+    notifyListeners();
+    await StorageService.saveProfile(_profile);
+    return true;
+  }
+
+  Future<bool> buyChampion(String id, int price) async {
+    final owned = _profile.ownedChampions;
+    if (_isLoading || owned.contains(id) || _profile.coins < price) return false;
+    _profile.coins -= price;
+    owned.add(id);
+    notifyListeners();
+    await StorageService.saveProfile(_profile);
+    return true;
+  }
+
+  Future<void> equipChampion(String id) async {
+    if (!_profile.ownedChampions.contains(id)) return;
+    _profile.champion = id;
+    notifyListeners();
+    await StorageService.saveProfile(_profile);
+  }
+
+  Future<void> equipBanner(String id) async {
+    if (!_profile.ownedBanners.contains(id)) return;
+    _profile.banner = id;
+    notifyListeners();
+    await StorageService.saveProfile(_profile);
+  }
 }

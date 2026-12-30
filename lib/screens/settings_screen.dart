@@ -1,120 +1,130 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'shop_screen.dart';
-import 'history_screen.dart';
+import 'package:provider/provider.dart';
+
+import '../arena/arena_style.dart';
+import '../services/game_state_service.dart';
+import '../services/sound_manager.dart';
+import '../ui/royal_fx.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({Key? key}) : super(key: key);
 
+  static const _wood = Color(0xFF6B4423);
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Colors.grey.shade900, Colors.black],
-          ),
-        ),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back, color: Colors.white, size: 32),
-                  onPressed: () => Navigator.pop(context),
+    final service = context.watch<GameStateService>();
+    final sound = SoundManager.instance;
+
+    return RoyalBackground(
+      asset: 'assets/images/bg/quilt.webp',
+      child: Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        backgroundColor: kRoyal,
+        foregroundColor: Colors.white,
+        title: Text('SETTINGS', style: arenaText(24, color: kGold)),
+      ),
+      body: ListenableBuilder(
+        listenable: sound,
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            _section('AUDIO & FEEDBACK', [
+              _toggle('Music', sound.musicOn, sound.setMusic),
+              _volume(sound.musicVolume, sound.musicOn, sound.setMusicVolume),
+              _toggle('Sound effects', sound.sfxOn, sound.setSfx),
+              _volume(sound.sfxVolume, sound.sfxOn, sound.setSfxVolume),
+              _toggle('Vibration', sound.haptics, sound.setHaptics),
+            ]),
+            _section('PLAYER', [
+              ListTile(
+                title: Text(service.profile.name, style: arenaText(18)),
+                subtitle: const Text('Tap to change your name',
+                    style: TextStyle(color: Colors.white70)),
+                trailing: const Icon(Icons.edit, color: kGold),
+                onTap: () => _rename(context, service),
+              ),
+            ]),
+            _section('MORE', [
+              ListTile(
+                title: Text('About', style: arenaText(18)),
+                trailing: const Icon(Icons.info, color: kGold),
+                onTap: () => showAboutDialog(
+                  context: context,
+                  applicationName: 'Advanced Tic-Tac-Toe',
+                  applicationVersion: '1.0.0',
                 ),
-                const SizedBox(height: 20),
-                Text(
-                  'Settings',
-                  style: GoogleFonts.poppins(
-                    fontSize: 36,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 40),
-                _SettingsTile(
-                  icon: Icons.store,
-                  title: 'Shop',
-                  subtitle: 'Unlock wallpapers & symbols',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => const ShopScreen()),
-                    );
-                  },
-                ),
-                _SettingsTile(
-                  icon: Icons.history,
-                  title: 'Game History',
-                  subtitle: 'View your past games',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => const HistoryScreen()),
-                    );
-                  },
-                ),
-                _SettingsTile(
-                  icon: Icons.info,
-                  title: 'About',
-                  subtitle: 'Version 1.0.0',
-                  onTap: () {
-                    showAboutDialog(
-                      context: context,
-                      applicationName: 'Advanced Tic-Tac-Toe',
-                      applicationVersion: '1.0.0',
-                      applicationIcon: const Icon(Icons.games, size: 48),
-                      children: [
-                        const Text('A strategic twist on classic Tic-Tac-Toe'),
-                      ],
-                    );
-                  },
-                ),
-              ],
+              ),
+            ]),
+            const SizedBox(height: 8),
+            ArenaButton(
+              width: double.infinity,
+              height: 54,
+              radius: 16,
+              color: kGoldDark,
+              onTap: () => Navigator.pop(context),
+              child: Text('CLOSE', style: arenaText(22)),
             ),
+          ],
+        ),
+      ),
+    ));
+  }
+
+  Widget _section(String title, List<Widget> children) => PopIn(
+          child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(8),
+        decoration: goldFramed(_wood),
+        // Material lets the list tiles draw their tap effect on the panel
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            children: [
+              Text(title, style: arenaText(18, color: kGold)),
+              ...children,
+            ],
           ),
         ),
+      ));
+
+  Widget _toggle(String label, bool value, ValueChanged<bool> onChanged) =>
+      SwitchListTile(
+        title: Text(label, style: arenaText(16)),
+        value: value,
+        onChanged: onChanged,
+      );
+
+  Widget _volume(double value, bool enabled, ValueChanged<double> onChanged) =>
+      Slider(
+        value: value,
+        activeColor: kGold,
+        onChanged: enabled ? onChanged : null,
+      );
+
+  Future<void> _rename(BuildContext context, GameStateService service) async {
+    String text = service.profile.name;
+    final name = await showRoyalDialog<String>(
+      context,
+      (context) => AlertDialog(
+        title: const Text('Your name'),
+        content: TextFormField(
+          initialValue: text,
+          maxLength: 14,
+          autofocus: true,
+          onChanged: (v) => text = v,
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, text.trim()),
+              child: const Text('Save')),
+        ],
       ),
     );
-  }
-}
-
-class _SettingsTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const _SettingsTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      color: Colors.white.withOpacity(0.1),
-      margin: const EdgeInsets.only(bottom: 16),
-      child: ListTile(
-        leading: Icon(icon, color: Theme.of(context).primaryColor, size: 32),
-        title: Text(
-          title,
-          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: TextStyle(color: Colors.white.withOpacity(0.7)),
-        ),
-        trailing: const Icon(Icons.arrow_forward_ios, color: Colors.white54),
-        onTap: onTap,
-      ),
-    );
+    if (name != null && name.isNotEmpty) await service.updateName(name);
   }
 }
