@@ -118,11 +118,22 @@ class GameState extends ChangeNotifier {
     }
   }
 
-  void movePiece(int row, int col) {
-    if (phase == GamePhase.movement &&
-        selectedPieceRow != null &&
-        selectedPieceCol != null &&
-        board[row][col].isEmpty) {
+  // True only if the selected piece can step to (row, col):
+  // an empty cell one step away, including diagonals.
+  bool canMoveTo(int row, int col) {
+    if (phase != GamePhase.movement ||
+        selectedPieceRow == null ||
+        selectedPieceCol == null ||
+        !board[row][col].isEmpty) {
+      return false;
+    }
+    return (row - selectedPieceRow!).abs() <= 1 &&
+        (col - selectedPieceCol!).abs() <= 1;
+  }
+
+  // Returns false if the move is illegal (nothing changes).
+  bool movePiece(int row, int col) {
+    if (canMoveTo(row, col)) {
       board[row][col].player = board[selectedPieceRow!][selectedPieceCol!].player;
       board[selectedPieceRow!][selectedPieceCol!].player = null;
 
@@ -130,14 +141,16 @@ class GameState extends ChangeNotifier {
         phase = GamePhase.gameOver;
         currentWinner = currentPlayer;
         notifyListeners();
-        return;
+        return true;
       }
 
       selectedPieceRow = null;
       selectedPieceCol = null;
       currentPlayer = currentPlayer == Player.x ? Player.o : Player.x;
       notifyListeners();
+      return true;
     }
+    return false;
   }
 
   // Public checkWin method for AI

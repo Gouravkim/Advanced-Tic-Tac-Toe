@@ -60,7 +60,7 @@ class SoundManager extends ChangeNotifier {
 
   Future<void> playButtonPress() async {
     if (_isMuted) return;
-    await _sfxPlayer.play(AssetSource('sounds/sfx_button_click.mp3'));
+    await _sfxPlayer.play(AssetSource('sounds/sfx_select_x.mp3'));
   }
 
   Future<void> playInvalidMove() async {

@@ -18,10 +18,6 @@ void main() async {
   
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
-  // 1. Initialize Sound Manager (Singleton)
-  await SoundManager.instance.initialize();
-  await SoundManager.instance.playBackgroundMusic();
-
   runApp(
     // 2. Provide GameStateService so home_screen.dart can find it
     ChangeNotifierProvider(
@@ -29,6 +25,18 @@ void main() async {
       child: const AdvancedTicTacToeApp(),
     ),
   );
+
+  // Start audio after the UI, so a slow or blocked sound can't stall startup.
+  _startAudio();
+}
+
+Future<void> _startAudio() async {
+  try {
+    await SoundManager.instance.initialize();
+    await SoundManager.instance.playBackgroundMusic();
+  } catch (e) {
+    debugPrint('Audio could not start: $e');
+  }
 }
 
 class AdvancedTicTacToeApp extends StatelessWidget {

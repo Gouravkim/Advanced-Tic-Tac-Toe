@@ -55,6 +55,7 @@ class BoardComponent extends PositionComponent with TapCallbacks {
 
   @override
   void onTapDown(TapDownEvent event) {
+    if (gameRef.gameState.isAiTurn) return; // the AI is playing
     final touchPos = event.localPosition;
     for (int r = 0; r < 3; r++) {
       for (int c = 0; c < 3; c++) {
@@ -83,7 +84,9 @@ class BoardComponent extends PositionComponent with TapCallbacks {
       }
     } else if (gameRef.gameState.phase == GamePhase.movement) {
       if (gameRef.gameState.board[row][col].isEmpty) {
-        gameRef.gameState.movePiece(row, col);
+        if (!gameRef.gameState.movePiece(row, col)) {
+          SoundManager.instance.playInvalidMove();
+        }
       } else {
         gameRef.gameState.selectPiece(row, col);
       }

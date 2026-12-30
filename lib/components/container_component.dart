@@ -51,6 +51,7 @@ class ContainerComponent extends PositionComponent with TapCallbacks {
 
   @override
   void onTapDown(TapDownEvent event) {
+    if (gameRef.gameState.isAiTurn) return; // the AI is playing
     final state = player == Player.x ? gameRef.gameState.xContainers[index] : gameRef.gameState.oContainers[index];
     
     if (!state.isUsed && gameRef.gameState.currentPlayer == player) {
