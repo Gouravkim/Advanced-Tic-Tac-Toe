@@ -17,6 +17,9 @@ class Emote {
   final int price;
 }
 
+/// How long an animated emote and its voice clip last.
+const kEmoteDuration = Duration(milliseconds: 3500);
+
 const banners = [
   BannerStyle('royal', 'Royal Blue', Color(0xFF1C4FB8), 0, Icons.person),
   BannerStyle('dragon', 'Crimson Dragon', Color(0xFF8E1F26), 200, Icons.local_fire_department),
@@ -27,14 +30,23 @@ const banners = [
 ];
 
 const emotes = [
-  Emote('thumbs', 'Thumbs Up', '👍', 0),
-  Emote('laugh', 'Laughing', '😂', 0),
+  Emote('thumbs', 'Thumbs Up Knight', '👍', 0),
+  Emote('laugh', 'Laughing Blue King', '😂', 0),
   Emote('cheer', 'Cheering Dragon', '🥳', 0),
-  Emote('salute', 'Salute', '🫡', 50),
-  Emote('celebrate', 'Celebrate', '🎉', 100),
+  Emote('salute', 'Saluting Knight', '🫡', 50),
+  Emote('celebrate', 'Celebrating Princess', '🎉', 100),
   Emote('sneaky', 'Sneaky Dragon', '😏', 100),
+  Emote('crying', 'Crying Blue King', '😭', 100),
+  Emote('angry', 'Angry Red King', '😡', 100),
   Emote('shocked', 'Shocked Dragon', '😱', 150),
-  Emote('hearteyes', 'Heart Eyes', '😍', 150),
+  Emote('hearteyes', 'Heart Eyes Princess', '😍', 150),
+  Emote('facepalm', 'Facepalm Red King', '🤦', 150),
+  Emote('nervous', 'Sweating Blue King', '😰', 150),
+  Emote('sleeping', 'Sleeping Red King', '😴', 200),
+  Emote('taunt', 'Taunting Red King', '😜', 200),
+  Emote('gg', 'Good Game (GG)', '🏆', 200),
+  Emote('smug', 'Smug Wizard', '😎', 250),
+  Emote('mindblown', 'Mind Blown Wizard', '🤯', 300),
 ];
 
 /// A champion who stands on the left of the home screen.
@@ -58,6 +70,9 @@ const champions = [
 
 Champion championById(String id) =>
     champions.firstWhere((c) => c.id == id, orElse: () => champions.first);
+
+Emote emoteById(String id) =>
+    emotes.firstWhere((e) => e.id == id, orElse: () => emotes.first);
 
 BannerStyle bannerById(String id) =>
     banners.firstWhere((b) => b.id == id, orElse: () => banners.first);

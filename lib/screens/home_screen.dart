@@ -12,16 +12,23 @@ import '../models/game_mode.dart';
 import '../services/game_state_service.dart';
 import '../services/sound_manager.dart';
 import '../ui/chest_dialog.dart';
+import '../ui/profile_banner.dart';
 import 'game_screen.dart';
-import 'history_screen.dart';
 import 'mode_selection_screen.dart';
 import 'online_lobby_screen.dart';
-import 'profile_screen.dart';
 import 'settings_screen.dart';
-import 'store_screen.dart';
+
+/// Tab numbers of the bottom bar.
+const kStoreTab = 0;
+const kHomeTab = 2;
+const kRewardsTab = 3;
+const kProfileTab = 4;
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({Key? key}) : super(key: key);
+  const HomeScreen({super.key, required this.onTab, required this.active});
+
+  final ValueChanged<int> onTab;
+  final bool active; // false while another tab covers the home screen
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -79,66 +86,72 @@ class _HomeScreenState extends State<HomeScreen>
     final service = context.watch<GameStateService>();
     return Scaffold(
       backgroundColor: kNavy,
-      body: Column(
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                VideoWallpaper(
-                  asset: 'assets/images/home/wall.mp4',
-                  playing: _wallpaperPlaying,
-                  fallback: AssetSlot(
-                    path: 'assets/images/home/bg.png',
-                    fit: BoxFit.cover,
-                    fallback: CustomPaint(
-                        size: Size.infinite, painter: CastlePainter()),
-                  ),
-                ),
-                IgnorePointer(
-                    child: CustomPaint(painter: SparkPainter(_anim))),
-                SafeArea(
-                  bottom: false,
-                  child: Center(
-                    child: FittedBox(
-                      child: SizedBox(
-                        width: 390,
-                        height: 720,
-                        child: _buildScene(service),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          VideoWallpaper(
+            asset: 'assets/images/home/wall.mp4',
+            playing: _wallpaperPlaying && widget.active,
+            // first frame of the video, shown while it loads
+            fallback: Image.asset('assets/images/home/wall_poster.webp',
+                fit: BoxFit.cover),
           ),
-          _buildNavBar(),
+          IgnorePointer(child: CustomPaint(painter: SparkPainter(_anim))),
+          SafeArea(
+            bottom: false,
+            // the scene grows with the phone's height, so there is no gap
+            child: LayoutBuilder(builder: (context, box) {
+              final height = max(720.0, 390 * box.maxHeight / box.maxWidth);
+              return Center(
+                child: FittedBox(
+                  child: SizedBox(
+                    width: 390,
+                    height: height,
+                    child: _buildScene(service, height),
+                  ),
+                ),
+              );
+            }),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildScene(GameStateService service) {
+  Widget _buildScene(GameStateService service, double height) {
+    final titleTop = 112 + (height - 720) * 0.2;
+    final chipTop = height - 244;
+    final boardTop = titleTop + 130 + (chipTop - titleTop - 130 - 194) / 2;
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Positioned(left: 8, right: 8, top: 8, child: _buildTopBar(service)),
-        Positioned(left: 0, right: 0, top: 84, child: _entry(_buildTitle(), -30)),
-        Positioned(left: 70, top: 260, child: _buildArena()),
+        Positioned(left: 8, right: 8, top: 4, child: _buildTopBar(service)),
+        Positioned(
+            left: 0,
+            right: 0,
+            top: titleTop,
+            child: _entry(_buildTitle(), -30)),
+        Positioned(left: 70, top: boardTop, child: _buildArena()),
         // champions are drawn after the board so their weapons are not hidden
-        _hero(championById(service.profile.champion).art, -8,
+        _hero(championById(service.profile.champion).art, -8, boardTop + 30,
             const Color(0xFF1C4FB8), 0),
         _hero(
             service.profile.champion == 'red_king'
                 ? championById('blue_king').art
                 : 'assets/images/home/hero_right.png',
             268,
+            boardTop + 30,
             const Color(0xFFB3263E),
             pi),
-        Positioned(left: 0, right: 0, top: 468, child: Center(child: _modeChip())),
         Positioned(
-            left: 8, right: 8, top: 516, child: _entry(_buildButtons(), 40)),
-        Positioned(left: 60, right: 60, top: 656, child: _buildGift(service)),
+            left: 0, right: 0, top: chipTop, child: Center(child: _modeChip())),
+        Positioned(
+            left: 8,
+            right: 8,
+            top: height - 196,
+            child: _entry(_buildButtons(), 40)),
+        Positioned(
+            left: 60, right: 60, top: height - 62, child: _buildGift(service)),
       ],
     );
   }
@@ -154,52 +167,27 @@ class _HomeScreenState extends State<HomeScreen>
 
   Widget _buildTopBar(GameStateService service) {
     final profile = service.profile;
-    final banner = bannerById(profile.banner);
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         GestureDetector(
-          onTap: () => _open(const ProfileScreen()),
-          child: Container(
-            width: 190,
-            height: 66,
-            padding: const EdgeInsets.all(4),
-            decoration: goldFramed(banner.color),
-            child: Row(
-              children: [
-                BannerAvatar(banner: banner, size: 46),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(profile.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: arenaText(15)),
-                      Text('LV ${profile.level}   🏆 ${profile.trophies}',
-                          style: arenaText(13, color: kGold)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+          onTap: () => widget.onTab(kProfileTab),
+          child: ProfileBanner(profile: profile),
         ),
         const Spacer(),
         GestureDetector(
-          onTap: () => _open(const StoreScreen()),
+          onTap: () => widget.onTab(kStoreTab),
           child: Container(
             height: 36,
+            margin: const EdgeInsets.only(top: 6),
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: goldFramed(kNavy, radius: 18),
             child: Row(
               children: [
-                Image.asset('assets/images/store/coins.webp', width: 24, height: 24),
+                Image.asset('assets/images/store/coins.webp',
+                    width: 24, height: 24),
                 const SizedBox(width: 4),
                 Text('${profile.coins}', style: arenaText(15)),
-                const SizedBox(width: 6),
-                const Icon(Icons.add_box, color: Color(0xFF4CD964), size: 20),
               ],
             ),
           ),
@@ -207,7 +195,8 @@ class _HomeScreenState extends State<HomeScreen>
         const SizedBox(width: 8),
         GestureDetector(
           onTap: () => _open(const SettingsScreen()),
-          child: Image.asset('assets/images/ui/gear.webp', width: 44, height: 44),
+          child:
+              Image.asset('assets/images/ui/gear.webp', width: 44, height: 44),
         ),
       ],
     );
@@ -230,11 +219,12 @@ class _HomeScreenState extends State<HomeScreen>
       );
 
   /// Character standing beside the board, gently bobbing.
-  Widget _hero(String path, double left, Color color, double shift) {
+  Widget _hero(
+      String path, double left, double top, Color color, double shift) {
     return AnimatedBuilder(
       animation: _anim,
       builder: (context, child) => Positioned(
-          left: left, top: 290 + 4 * _wave(3, shift), child: child!),
+          left: left, top: top + 4 * _wave(3, shift), child: child!),
       // taps go through to the board underneath
       child: IgnorePointer(
         child: AssetSlot(
@@ -386,47 +376,4 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _buildNavBar() {
-    Widget item(String icon, String label, Widget? screen) {
-      final active = screen == null;
-      return Expanded(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: active ? null : () => _open(screen),
-          child: Container(
-            height: 68,
-            decoration: active ? goldFramed(kRoyal, radius: 10) : null,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedScale(
-                  scale: active ? 1.15 : 1,
-                  duration: const Duration(milliseconds: 200),
-                  child: Image.asset('assets/images/ui/icon_$icon.webp',
-                      width: 40, height: 40),
-                ),
-                Text(label, style: arenaText(12)),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      color: const Color(0xFF0A1F4D),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            item('store', 'STORE', const StoreScreen()),
-            item('cards', 'CARDS', const StoreScreen(collection: true)),
-            item('home', 'HOME', null),
-            item('history', 'HISTORY', const HistoryScreen()),
-            item('profile', 'PROFILE', const ProfileScreen()),
-          ],
-        ),
-      ),
-    );
-  }
 }

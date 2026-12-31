@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import '../models/player_profile.dart';
 import '../models/game_history.dart';
+import '../models/cosmetics.dart';
+import '../models/rewards.dart';
 import 'storage_service.dart'; // 👈 THIS LINE IS CRUCIAL! MAKE SURE IT IS HERE
 
 
@@ -164,6 +166,84 @@ class GameStateService extends ChangeNotifier {
     else if (_profile.dailyRewardStreak >= 3) reward = 50;
     
     await addCoins(reward);
+  }
+
+  List<int> get readyLevels => [
+        for (final level in levelRewards.keys)
+          if (level <= _profile.level &&
+              !_profile.claimedLevels.contains(level))
+            level,
+      ];
+
+  List<Goal> get readyGoals => [
+        for (final g in achievements)
+          if (g.isDone(_profile) && !_profile.claimedGoals.contains(g.id)) g,
+      ];
+
+  int get claimable =>
+      _isLoading ? 0 : readyLevels.length + readyGoals.length;
+
+  /// Returns what was actually given, or null if it cannot be claimed.
+  Reward? claimLevel(int level) {
+    if (_isLoading || !readyLevels.contains(level)) return null;
+    _profile.claimedLevels.add(level);
+    return _grant(levelRewards[level]!);
+  }
+
+  Reward? claimGoal(Goal goal) {
+    if (_isLoading || !readyGoals.contains(goal)) return null;
+    _profile.claimedGoals.add(goal.id);
+    return _grant(goal.reward);
+  }
+
+  Reward _grant(Reward reward) {
+    var given = reward;
+    // something already owned is paid out as coins instead
+    Reward unlock(List<String> owned, int price) {
+      if (owned.contains(reward.id)) {
+        final coins = price > 200 ? price ~/ 2 : 100;
+        _profile.coins += coins;
+        return Reward(RewardType.coins, amount: coins);
+      }
+      owned.add(reward.id);
+      return reward;
+    }
+
+    switch (reward.type) {
+      case RewardType.coins:
+        _profile.coins += reward.amount;
+      case RewardType.gems:
+        _profile.gems += reward.amount;
+      case RewardType.chest:
+        _profile.coins += kChestCoins;
+        _profile.gems += kChestGems;
+      case RewardType.emote:
+        given = unlock(_profile.ownedEmotes, emoteById(reward.id).price);
+      case RewardType.hero:
+        given = unlock(_profile.ownedChampions, championById(reward.id).price);
+      case RewardType.banner:
+        given = unlock(_profile.ownedBanners, bannerById(reward.id).price);
+    }
+    notifyListeners();
+    StorageService.saveProfile(_profile);
+    return given;
+  }
+
+  /// Trades 10 gems for 100 coins.
+  bool exchangeGems() {
+    if (_isLoading || _profile.gems < 10) return false;
+    _profile.gems -= 10;
+    _profile.coins += 100;
+    notifyListeners();
+    StorageService.saveProfile(_profile);
+    return true;
+  }
+
+  bool get hasNewLevel => !_isLoading && _profile.level > _profile.seenLevel;
+
+  void markLevelSeen() {
+    _profile.seenLevel = _profile.level;
+    StorageService.saveProfile(_profile);
   }
 
   static const int giftCoins = 100;

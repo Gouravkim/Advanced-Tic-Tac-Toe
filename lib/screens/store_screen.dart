@@ -8,6 +8,7 @@ import '../services/game_state_service.dart';
 import '../services/sound_manager.dart';
 import '../ui/chest_dialog.dart';
 import '../ui/royal_fx.dart';
+import '../ui/toast.dart';
 
 /// The store, or (with [collection]) only the items you already own.
 class StoreScreen extends StatelessWidget {
@@ -23,7 +24,6 @@ class StoreScreen extends StatelessWidget {
     return DefaultTabController(
       length: 3,
       child: RoyalBackground(
-        asset: 'assets/images/bg/quilt.webp',
         child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
@@ -71,7 +71,7 @@ class StoreScreen extends StatelessWidget {
                     owned: profile.ownedChampions.contains(c.id),
                     equipped: profile.champion == c.id,
                     onTap: () => profile.ownedChampions.contains(c.id)
-                        ? service.equipChampion(c.id)
+                        ? _equip(context, c.name, () => service.equipChampion(c.id))
                         : _buy(context, c.name, c.price,
                             () => service.buyChampion(c.id, c.price)),
                   ),
@@ -87,7 +87,7 @@ class StoreScreen extends StatelessWidget {
                     owned: profile.ownedBanners.contains(b.id),
                     equipped: profile.banner == b.id,
                     onTap: () => profile.ownedBanners.contains(b.id)
-                        ? service.equipBanner(b.id)
+                        ? _equip(context, b.name, () => service.equipBanner(b.id))
                         : _buy(context, b.name, b.price,
                             () => service.buyCosmetic(b.id, b.price, isBanner: true)),
                   ),
@@ -102,12 +102,7 @@ class StoreScreen extends StatelessWidget {
                     price: e.price,
                     owned: profile.ownedEmotes.contains(e.id),
                     equipped: false,
-                    onTap: () {
-                      if (!profile.ownedEmotes.contains(e.id)) {
-                        _buy(context, e.name, e.price,
-                            () => service.buyCosmetic(e.id, e.price, isBanner: false));
-                      }
-                    },
+                    onTap: () => _previewEmote(context, e),
                   ),
             ]),
           ],
@@ -149,6 +144,100 @@ class StoreScreen extends StatelessWidget {
     );
   }
 
+  void _equip(BuildContext context, String name, Future<void> Function() equip) {
+    equip();
+    Toast.show(context, '$name equipped');
+  }
+
+  /// Plays the emote with its sound; locked ones can be bought from here.
+  Future<void> _previewEmote(BuildContext context, Emote emote) async {
+    final service = context.read<GameStateService>();
+    final sounds = SoundManager.instance;
+    var replay = 0;
+    void play() {
+      EmoteArt.restart(emote);
+      sounds.playEmote(emote.id);
+    }
+
+    await sounds.pauseBackgroundMusic();
+    if (!context.mounted) return;
+    play();
+    await showRoyalDialog<void>(
+      context,
+      (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          final owned = service.profile.ownedEmotes.contains(emote.id);
+          return Center(
+            child: Material(
+              type: MaterialType.transparency,
+              child: Container(
+                width: 290,
+                padding: const EdgeInsets.all(16),
+                decoration: goldFramed(kRoyal, radius: 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(emote.name.toUpperCase(),
+                        textAlign: TextAlign.center,
+                        style: arenaText(22, color: kGold)),
+                    const SizedBox(height: 10),
+                    EmoteArt(
+                        key: ValueKey(replay),
+                        emote: emote,
+                        size: 220,
+                        animated: true),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        ArenaButton(
+                          width: 56,
+                          height: 46,
+                          radius: 12,
+                          color: kNavy,
+                          onTap: () {
+                            play();
+                            setDialogState(() => replay++);
+                          },
+                          child:
+                              const Icon(Icons.volume_up, color: Colors.white),
+                        ),
+                        const SizedBox(width: 12),
+                        ArenaButton(
+                          width: 170,
+                          height: 46,
+                          radius: 12,
+                          color: const Color(0xFF2E7D32),
+                          onTap: () async {
+                            if (owned) {
+                              Navigator.pop(dialogContext);
+                            } else if (service.profile.coins < emote.price) {
+                              sounds.playInvalidMove();
+                              Toast.show(dialogContext, 'Not enough coins');
+                            } else {
+                              Toast.show(dialogContext, '${emote.name} unlocked');
+                              Navigator.pop(dialogContext);
+                              await service.buyCosmetic(emote.id, emote.price,
+                                  isBanner: false);
+                            }
+                          },
+                          child: Text(owned ? 'CLOSE' : 'BUY  ${emote.price}',
+                              style: arenaText(18)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    await sounds.stopEmote();
+    await sounds.resumeBackgroundMusic();
+  }
+
   Widget _grid(List<Widget> items) => GridView.count(
         padding: const EdgeInsets.all(14),
         crossAxisCount: 2,
@@ -164,10 +253,9 @@ class StoreScreen extends StatelessWidget {
   Future<void> _buy(BuildContext context, String name, int price,
       Future<bool> Function() purchase) async {
     final service = context.read<GameStateService>();
-    final messenger = ScaffoldMessenger.of(context);
     if (service.profile.coins < price) {
       SoundManager.instance.playInvalidMove();
-      messenger.showSnackBar(const SnackBar(content: Text('Not enough coins')));
+      Toast.show(context, 'Not enough coins');
       return;
     }
     final yes = await showRoyalDialog<bool>(
@@ -185,8 +273,8 @@ class StoreScreen extends StatelessWidget {
         ],
       ),
     );
-    if (yes == true) {
-      await purchase();
+    if (yes == true && await purchase() && context.mounted) {
+      Toast.show(context, '$name unlocked');
     }
   }
 }

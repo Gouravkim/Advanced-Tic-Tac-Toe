@@ -48,7 +48,7 @@ class ResultOverlay extends StatelessWidget {
         duration: const Duration(milliseconds: 300),
         builder: (context, t, child) => Opacity(opacity: t, child: child),
         child: ColoredBox(
-          color: lost ? const Color(0xE6101018) : const Color(0xCC0B1E4D),
+          color: lost ? const Color(0xE6101018) : const Color(0xF50B1E4D),
           child: Stack(
             alignment: Alignment.center,
             children: [

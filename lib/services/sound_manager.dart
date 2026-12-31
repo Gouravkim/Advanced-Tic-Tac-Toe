@@ -9,6 +9,8 @@ class SoundManager extends ChangeNotifier {
 
   final AudioPlayer _bgmPlayer = AudioPlayer();
   final AudioPlayer _sfxPlayer = AudioPlayer();
+  // its own player, so a piece sound does not cut an emote off
+  final AudioPlayer _emotePlayer = AudioPlayer();
 
   bool musicOn = true;
   bool sfxOn = true;
@@ -29,6 +31,17 @@ class SoundManager extends ChangeNotifier {
     await _bgmPlayer.setVolume(musicVolume);
     await _sfxPlayer.setReleaseMode(ReleaseMode.stop);
     await _sfxPlayer.setVolume(sfxVolume);
+    await _emotePlayer.setReleaseMode(ReleaseMode.stop);
+    await _emotePlayer.setVolume(sfxVolume);
+    try {
+      // on Android, don't let the emote and the other sounds stop each other
+      await _emotePlayer.setAudioContext(AudioContext(
+        android:
+            const AudioContextAndroid(audioFocus: AndroidAudioFocus.none),
+      ));
+    } catch (e) {
+      debugPrint('Audio context not supported: $e');
+    }
     notifyListeners();
   }
 
@@ -67,7 +80,10 @@ class SoundManager extends ChangeNotifier {
 
   Future<void> setSfx(bool on) async {
     sfxOn = on;
-    if (!on) await _sfxPlayer.stop();
+    if (!on) {
+      await _sfxPlayer.stop();
+      await _emotePlayer.stop();
+    }
     await _save();
   }
 
@@ -85,6 +101,7 @@ class SoundManager extends ChangeNotifier {
   Future<void> setSfxVolume(double value) async {
     sfxVolume = value;
     await _sfxPlayer.setVolume(value);
+    await _emotePlayer.setVolume(value);
     await _save();
   }
 
@@ -98,6 +115,18 @@ class SoundManager extends ChangeNotifier {
     if (!sfxOn) return;
     await _sfxPlayer.play(AssetSource('sounds/$file'));
   }
+
+  Future<void> playEmote(String id) async {
+    if (!sfxOn) return;
+    try {
+      await _emotePlayer.stop();
+      await _emotePlayer.play(AssetSource('sounds/emote_$id.mp3'));
+    } catch (e) {
+      debugPrint('Emote sound failed: $e');
+    }
+  }
+
+  Future<void> stopEmote() => _emotePlayer.stop();
 
   Future<void> playPiecePlacement(bool isX) =>
       _play(isX ? 'sfx_place_x.mp3' : 'sfx_place_o.mp3');

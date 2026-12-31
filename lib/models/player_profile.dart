@@ -23,6 +23,10 @@ class PlayerProfile {
   String champion;
   List<String> ownedChampions;
   String lastGiftDate; // yyyy-mm-dd of the last free gift
+  int gems;
+  int seenLevel; // highest level already announced
+  List<int> claimedLevels;
+  List<String> claimedGoals;
 
   PlayerProfile({
     this.name = 'Player 1',
@@ -46,13 +50,19 @@ class PlayerProfile {
     this.lastGiftDate = '',
     this.champion = 'blue_king',
     List<String>? ownedChampions,
+    this.gems = 0,
+    this.seenLevel = 1,
+    List<int>? claimedLevels,
+    List<String>? claimedGoals,
   })  : unlockedWallpapers = unlockedWallpapers ?? ['default'],
         unlockedXSymbols = unlockedXSymbols ?? ['default'],
         unlockedOSymbols = unlockedOSymbols ?? ['default'],
         lastLoginDate = lastLoginDate ?? DateTime.now(),
         ownedBanners = ownedBanners ?? ['royal'],
         ownedEmotes = ownedEmotes ?? ['thumbs', 'laugh', 'cheer'],
-        ownedChampions = ownedChampions ?? ['blue_king', 'red_king'];
+        ownedChampions = ownedChampions ?? ['blue_king', 'red_king'],
+        claimedLevels = claimedLevels ?? [],
+        claimedGoals = claimedGoals ?? [];
 
   int get xp => wins * 30 + draws * 15 + losses * 5;
   int get level => 1 + xp ~/ 100;
@@ -91,6 +101,10 @@ class PlayerProfile {
     'lastGiftDate': lastGiftDate,
     'champion': champion,
     'ownedChampions': ownedChampions,
+    'gems': gems,
+    'seenLevel': seenLevel,
+    'claimedLevels': claimedLevels,
+    'claimedGoals': claimedGoals,
   };
 
   factory PlayerProfile.fromJson(Map<String, dynamic> json) => PlayerProfile(
@@ -125,6 +139,10 @@ class PlayerProfile {
         ? null
         : List<String>.from(json['ownedChampions']),
     lastGiftDate: json['lastGiftDate'] ?? '',
+    gems: json['gems'] ?? 0,
+    seenLevel: json['seenLevel'] ?? 1,
+    claimedLevels: List<int>.from(json['claimedLevels'] ?? []),
+    claimedGoals: List<String>.from(json['claimedGoals'] ?? []),
   );
 }
 

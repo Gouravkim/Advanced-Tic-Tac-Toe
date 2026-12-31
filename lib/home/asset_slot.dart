@@ -41,14 +41,21 @@ class AssetSlot extends StatelessWidget {
 }
 
 class EmoteArt extends StatelessWidget {
-  const EmoteArt({super.key, required this.emote, required this.size});
+  const EmoteArt(
+      {super.key, required this.emote, required this.size, this.animated = false});
 
   final Emote emote;
   final double size;
+  final bool animated;
+
+  /// Forgets the cached animation so the next one starts at its first frame,
+  /// in step with the sound.
+  static void restart(Emote emote) =>
+      AssetImage('assets/images/emotes/${emote.id}_anim.webp').evict();
 
   @override
   Widget build(BuildContext context) => AssetSlot(
-        path: 'assets/images/emotes/${emote.id}.png',
+        path: 'assets/images/emotes/${emote.id}${animated ? '_anim' : ''}.png',
         width: size,
         height: size,
         fallback: Text(emote.fallback, style: TextStyle(fontSize: size * 0.7)),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'screens/home_screen.dart';
+import 'screens/main_shell.dart';
 import 'services/sound_manager.dart';
 import 'ui/royal_fx.dart';
 
@@ -56,7 +56,7 @@ class AdvancedTicTacToeApp extends StatelessWidget {
           TargetPlatform.windows: RoyalPageTransitions(),
         }),
       ),
-      home: const HomeScreen(),
+      home: const MainShell(),
     );
   }
 }

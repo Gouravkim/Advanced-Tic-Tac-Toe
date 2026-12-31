@@ -5,6 +5,7 @@ import '../arena/arena_style.dart';
 import '../services/game_state_service.dart';
 import '../services/sound_manager.dart';
 import '../ui/royal_fx.dart';
+import '../ui/toast.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -17,7 +18,6 @@ class SettingsScreen extends StatelessWidget {
     final sound = SoundManager.instance;
 
     return RoyalBackground(
-      asset: 'assets/images/bg/quilt.webp',
       child: Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -36,6 +36,20 @@ class SettingsScreen extends StatelessWidget {
               _toggle('Sound effects', sound.sfxOn, sound.setSfx),
               _volume(sound.sfxVolume, sound.sfxOn, sound.setSfxVolume),
               _toggle('Vibration', sound.haptics, sound.setHaptics),
+            ]),
+            _section('WALLPAPER', [
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _wallpaper(context, service, 'default', 'ROYAL BLUE',
+                        'castle_blue'),
+                    _wallpaper(context, service, 'crimson', 'CRIMSON',
+                        'castle_red'),
+                  ],
+                ),
+              ),
             ]),
             _section('PLAYER', [
               ListTile(
@@ -88,6 +102,37 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
       ));
+
+  Widget _wallpaper(BuildContext context, GameStateService service, String id,
+      String label, String file) {
+    final crimson = service.profile.selectedWallpaper == 'crimson';
+    final active = (id == 'crimson') == crimson;
+    return GestureDetector(
+      onTap: () {
+        service.selectWallpaper(id);
+        Toast.show(context, '$label wallpaper set');
+      },
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                  color: active ? kGold : Colors.white24, width: 3),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset('assets/images/bg/$file.webp',
+                  width: 90, height: 150, fit: BoxFit.cover),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(label, style: arenaText(14, color: active ? kGold : Colors.white)),
+        ],
+      ),
+    );
+  }
 
   Widget _toggle(String label, bool value, ValueChanged<bool> onChanged) =>
       SwitchListTile(

@@ -22,6 +22,7 @@ class HudState extends ChangeNotifier {
   int scoreO = 0;
   int secondsLeft = kTurnSeconds;
   String? emote;
+  int emoteCount = 0; // changes on every tap, so a repeat replays
   Timer? _emoteTimer;
   bool pickerOpen = false;
 
@@ -45,11 +46,12 @@ class HudState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void showEmote(String text) {
+  void showEmote(String text, {Duration duration = const Duration(seconds: 2)}) {
     emote = text;
+    emoteCount++;
     pickerOpen = false;
     _emoteTimer?.cancel();
-    _emoteTimer = Timer(const Duration(seconds: 2), () {
+    _emoteTimer = Timer(duration, () {
       emote = null;
       notifyListeners();
     });

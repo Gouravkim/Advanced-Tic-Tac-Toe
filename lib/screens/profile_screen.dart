@@ -6,6 +6,7 @@ import '../home/asset_slot.dart';
 import '../models/cosmetics.dart';
 import '../services/game_state_service.dart';
 import '../ui/royal_fx.dart';
+import 'history_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({Key? key}) : super(key: key);
@@ -17,7 +18,6 @@ class ProfileScreen extends StatelessWidget {
     final champion = championById(profile.champion);
 
     return RoyalBackground(
-      asset: 'assets/images/bg/quilt.webp',
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
@@ -73,6 +73,18 @@ class ProfileScreen extends StatelessWidget {
                 _line('BEST WIN STREAK', '${profile.bestStreak}'),
                 _line('TROPHIES', '${profile.trophies}'),
               ]),
+            ),
+            const SizedBox(height: 14),
+            Center(
+              child: ArenaButton(
+                width: 220,
+                height: 50,
+                radius: 14,
+                color: kGoldDark,
+                onTap: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const HistoryScreen())),
+                child: Text('BATTLE LOG', style: arenaText(20)),
+              ),
             ),
             const SizedBox(height: 14),
             PopIn(

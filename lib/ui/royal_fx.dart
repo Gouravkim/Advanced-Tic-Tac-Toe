@@ -1,18 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../arena/arena_style.dart';
 import '../home/castle_scene.dart';
+import '../home/video_wallpaper.dart';
+import '../services/game_state_service.dart';
 
 /// Full-screen picture with a soft shade and floating sparks behind [child].
 class RoyalBackground extends StatefulWidget {
   const RoyalBackground({
     super.key,
-    required this.asset,
+    this.asset,
+    this.video,
     required this.child,
     this.shade = 0.2,
   });
 
-  final String asset;
+  /// Null uses the wallpaper chosen in Settings.
+  final String? asset;
+
+  /// A looping video drawn over [asset], which shows while it loads.
+  final String? video;
   final Widget child;
   final double shade;
 
@@ -33,12 +41,25 @@ class _RoyalBackgroundState extends State<RoyalBackground>
     super.dispose();
   }
 
+  String _chosen(BuildContext context) => context.select<GameStateService,
+          bool>((s) => s.profile.selectedWallpaper == 'crimson')
+      ? 'assets/images/bg/castle_red.webp'
+      : 'assets/images/bg/castle_blue.webp';
+
   @override
   Widget build(BuildContext context) => Stack(
         fit: StackFit.expand,
         children: [
           const ColoredBox(color: kNavy),
-          Image.asset(widget.asset, fit: BoxFit.cover),
+          if (widget.video case final video?)
+            VideoWallpaper(
+              asset: video,
+              playing: true,
+              fallback: Image.asset(widget.asset ?? _chosen(context),
+                  fit: BoxFit.cover),
+            )
+          else
+            Image.asset(widget.asset ?? _chosen(context), fit: BoxFit.cover),
           ColoredBox(color: Colors.black.withAlpha((widget.shade * 255).round())),
           IgnorePointer(
             child: RepaintBoundary(

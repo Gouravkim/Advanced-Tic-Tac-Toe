@@ -13,7 +13,6 @@ class HistoryScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final history = context.watch<GameStateService>().history;
     return RoyalBackground(
-      asset: 'assets/images/bg/quilt.webp',
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
