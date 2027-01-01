@@ -42,6 +42,8 @@ flutter:
     - assets/images/banners/
     - assets/images/emotes/
     - assets/images/characters/
+    - assets/images/characters/anim/
     - assets/images/store/
     - assets/images/ui/
     - assets/images/bg/
+    - assets/images/pieces/

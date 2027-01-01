@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../arena/arena_style.dart';
 import '../home/asset_slot.dart';
+import '../ui/hero_art.dart';
+import '../arena/arena_style.dart';
 import '../models/cosmetics.dart';
 import '../services/game_state_service.dart';
 import '../ui/royal_fx.dart';
@@ -91,12 +92,7 @@ class ProfileScreen extends StatelessWidget {
               order: 3,
               child: _panel(champion.color, [
                 Text('MY CHAMPION', style: arenaText(16, color: kGold)),
-                AssetSlot(
-                  path: champion.art,
-                  width: 180,
-                  height: 180,
-                  fallback: const Icon(Icons.shield, color: kGold, size: 80),
-                ),
+                HeroArt(champion: champion, size: 200),
                 Text(champion.name.toUpperCase(), style: arenaText(18)),
               ]),
             ),

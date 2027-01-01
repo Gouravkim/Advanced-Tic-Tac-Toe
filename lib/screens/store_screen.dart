@@ -4,9 +4,12 @@ import 'package:provider/provider.dart';
 import '../arena/arena_style.dart';
 import '../home/asset_slot.dart';
 import '../models/cosmetics.dart';
+import '../models/pieces.dart';
 import '../services/game_state_service.dart';
 import '../services/sound_manager.dart';
 import '../ui/chest_dialog.dart';
+import '../ui/hero_art.dart';
+import '../ui/piece_pair.dart';
 import '../ui/royal_fx.dart';
 import '../ui/toast.dart';
 
@@ -22,16 +25,31 @@ class StoreScreen extends StatelessWidget {
     final profile = service.profile;
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: RoyalBackground(
         child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           backgroundColor: kRoyal,
           foregroundColor: Colors.white,
-          title: Text(collection ? 'MY COLLECTION' : 'ROYAL STORE',
-              style: arenaText(24, color: kGold)),
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(collection ? 'MY COLLECTION' : 'ROYAL STORE',
+                style: arenaText(24, color: kGold)),
+          ),
           actions: [
+            GestureDetector(
+              onTap: () => _buyDiamonds(context),
+              child: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Row(children: [
+                  const _Diamond(size: 24),
+                  const SizedBox(width: 4),
+                  RollingNumber(profile.gems, style: arenaText(16)),
+                  const Icon(Icons.add_circle, color: kGold, size: 18),
+                ]),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 16),
               child: Row(children: [
@@ -43,10 +61,12 @@ class StoreScreen extends StatelessWidget {
           ],
           bottom: TabBar(
             indicatorColor: kGold,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 2),
             tabs: [
-              Tab(child: Text('HEROES', style: arenaText(15))),
-              Tab(child: Text('BANNERS', style: arenaText(15))),
-              Tab(child: Text('EMOTES', style: arenaText(15))),
+              Tab(child: Text('HEROES', style: arenaText(13))),
+              Tab(child: Text('BANNERS', style: arenaText(13))),
+              Tab(child: Text('EMOTES', style: arenaText(13))),
+              Tab(child: Text('PIECES', style: arenaText(13))),
             ],
           ),
         ),
@@ -61,19 +81,15 @@ class StoreScreen extends StatelessWidget {
                   _Item(
                     name: c.name,
                     color: c.color,
-                    art: AssetSlot(
-                      path: c.art,
-                      width: 110,
-                      height: 110,
-                      fallback: const Icon(Icons.shield, color: kGold, size: 60),
-                    ),
+                    // the equipped hero keeps moving, the others stand still
+                    art: HeroArt(
+                        champion: c,
+                        size: 125,
+                        animated: profile.champion == c.id),
                     price: c.price,
                     owned: profile.ownedChampions.contains(c.id),
                     equipped: profile.champion == c.id,
-                    onTap: () => profile.ownedChampions.contains(c.id)
-                        ? _equip(context, c.name, () => service.equipChampion(c.id))
-                        : _buy(context, c.name, c.price,
-                            () => service.buyChampion(c.id, c.price)),
+                    onTap: () => _previewHero(context, c),
                   ),
             ]),
             _grid([
@@ -105,6 +121,7 @@ class StoreScreen extends StatelessWidget {
                     onTap: () => _previewEmote(context, e),
                   ),
             ]),
+            _pieces(context, service),
           ],
         )),
           ],
@@ -142,6 +159,114 @@ class StoreScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// Plays a hero's moods with their voice, then buys or equips them.
+  Future<void> _previewHero(BuildContext context, Champion hero) async {
+    final service = context.read<GameStateService>();
+    final sounds = SoundManager.instance;
+    var emotion = HeroEmotion.joy;
+    var replay = 0;
+    void play(HeroEmotion next) {
+      emotion = next;
+      replay++;
+      HeroArt.restart(hero, next);
+      sounds.playHero(hero.id, next.name);
+    }
+
+    await sounds.pauseBackgroundMusic();
+    if (!context.mounted) return;
+    play(HeroEmotion.joy);
+    await showRoyalDialog<void>(
+      context,
+      (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          final owned = service.profile.ownedChampions.contains(hero.id);
+          final equipped = service.profile.champion == hero.id;
+
+          Future<void> act() async {
+            if (equipped) {
+              Navigator.pop(dialogContext);
+            } else if (owned) {
+              await service.equipChampion(hero.id);
+              if (!dialogContext.mounted) return;
+              Toast.show(dialogContext, '${hero.name} equipped');
+              Navigator.pop(dialogContext);
+            } else if (await service.buyChampion(hero.id, hero.price)) {
+              if (!dialogContext.mounted) return;
+              Toast.show(dialogContext, '${hero.name} unlocked');
+              setDialogState(() {});
+            } else {
+              sounds.playInvalidMove();
+              if (!dialogContext.mounted) return;
+              Toast.show(dialogContext, 'Not enough coins');
+            }
+          }
+
+          return Center(
+            child: Material(
+              type: MaterialType.transparency,
+              child: Container(
+                width: 310,
+                padding: const EdgeInsets.all(16),
+                decoration: goldFramed(hero.color, radius: 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(hero.name.toUpperCase(),
+                        textAlign: TextAlign.center,
+                        style: arenaText(22, color: kGold)),
+                    HeroArt(
+                        key: ValueKey(replay),
+                        champion: hero,
+                        emotion: emotion,
+                        size: 250),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        for (final e in HeroEmotion.values)
+                          ArenaButton(
+                            width: 120,
+                            height: 42,
+                            radius: 12,
+                            color: e == emotion ? kGoldDark : kNavy,
+                            onTap: () => setDialogState(() => play(e)),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(e.icon, color: Colors.white, size: 18),
+                                const SizedBox(width: 6),
+                                Text(e.label, style: arenaText(16)),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    ArenaButton(
+                      width: 220,
+                      height: 48,
+                      radius: 12,
+                      color: const Color(0xFF2E7D32),
+                      onTap: act,
+                      child: Text(
+                          equipped
+                              ? 'EQUIPPED'
+                              : owned
+                                  ? 'EQUIP'
+                                  : 'BUY  ${hero.price}',
+                          style: arenaText(18)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    await sounds.stopEmote();
+    await sounds.resumeBackgroundMusic();
   }
 
   void _equip(BuildContext context, String name, Future<void> Function() equip) {
@@ -238,17 +363,174 @@ class StoreScreen extends StatelessWidget {
     await sounds.resumeBackgroundMusic();
   }
 
-  Widget _grid(List<Widget> items) => GridView.count(
+  static const _gridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: 2,
+    mainAxisSpacing: 14,
+    crossAxisSpacing: 14,
+    childAspectRatio: 0.82,
+  );
+
+  Widget _grid(List<Widget> items) => GridView(
         padding: const EdgeInsets.all(14),
-        crossAxisCount: 2,
-        mainAxisSpacing: 14,
-        crossAxisSpacing: 14,
-        childAspectRatio: 0.82,
+        gridDelegate: _gridDelegate,
         children: [
           for (int i = 0; i < items.length; i++)
             PopIn(order: i, child: items[i]),
         ],
       );
+
+  /// Each card is a matched X and O.
+  Widget _pieces(BuildContext context, GameStateService service) {
+    final profile = service.profile;
+    return _grid([
+      for (final p in pieceSets)
+        if (!collection || profile.ownedPieces.contains(p.id))
+          _Item(
+            name: p.name,
+            color: p.diamonds ? const Color(0xFF4A2C7A) : kRoyal,
+            art: PiecePair(set: p, size: 120),
+            price: p.price,
+            diamonds: p.diamonds,
+            owned: profile.ownedPieces.contains(p.id),
+            equipped: profile.pieceSet == p.id,
+            onTap: () => _previewPiece(context, p),
+          ),
+    ]);
+  }
+
+  /// Shows a design on the tray and on the board, then buys or equips it.
+  Future<void> _previewPiece(BuildContext context, PieceSet skin) {
+    final service = context.read<GameStateService>();
+    return showRoyalDialog<void>(
+      context,
+      (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          final profile = service.profile;
+          final owned = profile.ownedPieces.contains(skin.id);
+          final equipped = profile.pieceSet == skin.id;
+
+          Widget view(String label, String Function({required bool isX}) art) =>
+              Column(children: [
+                Text(label, style: arenaText(12)),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    for (final isX in [true, false])
+                      Image.asset(art(isX: isX),
+                          width: 100, height: 100, fit: BoxFit.contain),
+                  ],
+                ),
+              ]);
+
+          Future<void> act() async {
+            if (equipped) {
+              Navigator.pop(dialogContext);
+            } else if (owned) {
+              await service.equipPiece(skin);
+              if (!dialogContext.mounted) return;
+              Toast.show(dialogContext, '${skin.name} equipped');
+              Navigator.pop(dialogContext);
+            } else if (await service.buyPiece(skin)) {
+              if (!dialogContext.mounted) return;
+              Toast.show(dialogContext, '${skin.name} unlocked');
+              setDialogState(() {}); // the button now offers to equip it
+            } else {
+              SoundManager.instance.playInvalidMove();
+              if (!dialogContext.mounted) return;
+              Toast.show(dialogContext,
+                  'Not enough ${skin.diamonds ? 'diamonds' : 'coins'}');
+            }
+          }
+
+          return Center(
+            child: Material(
+              type: MaterialType.transparency,
+              child: Container(
+                width: 290,
+                padding: const EdgeInsets.all(16),
+                decoration: goldFramed(kRoyal, radius: 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(skin.name.toUpperCase(),
+                        textAlign: TextAlign.center,
+                        style: arenaText(20, color: kGold)),
+                    const SizedBox(height: 12),
+                    view('IN TRAY', skin.baseArt),
+                    view('ON BOARD', skin.boardArt),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        ArenaButton(
+                          width: 56,
+                          height: 46,
+                          radius: 12,
+                          color: kNavy,
+                          onTap: () => Navigator.pop(dialogContext),
+                          child: const Icon(Icons.close, color: Colors.white),
+                        ),
+                        const SizedBox(width: 12),
+                        ArenaButton(
+                          width: 170,
+                          height: 46,
+                          radius: 12,
+                          color: const Color(0xFF2E7D32),
+                          onTap: act,
+                          child: owned
+                              ? Text(equipped ? 'EQUIPPED' : 'EQUIP',
+                                  style: arenaText(18))
+                              : Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text('BUY ', style: arenaText(18)),
+                                    skin.diamonds
+                                        ? const _Diamond(size: 20)
+                                        : Image.asset(
+                                            'assets/images/store/coins.webp',
+                                            height: 20),
+                                    Text(' ${skin.price}',
+                                        style: arenaText(18)),
+                                  ],
+                                ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _buyDiamonds(BuildContext context) async {
+    final service = context.read<GameStateService>();
+    final yes = await showRoyalDialog<bool>(
+      context,
+      (context) => AlertDialog(
+        title: const Text('Buy 10 diamonds?'),
+        content: const Text('Price: 150 coins'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Buy')),
+        ],
+      ),
+    );
+    if (yes != true || !context.mounted) return;
+    if (service.buyDiamonds()) {
+      Toast.show(context, '+10 diamonds');
+    } else {
+      SoundManager.instance.playInvalidMove();
+      Toast.show(context, 'Not enough coins');
+    }
+  }
 
   Future<void> _buy(BuildContext context, String name, int price,
       Future<bool> Function() purchase) async {
@@ -288,6 +570,7 @@ class _Item extends StatelessWidget {
     required this.owned,
     required this.equipped,
     required this.onTap,
+    this.diamonds = false,
   });
 
   final String name;
@@ -297,6 +580,7 @@ class _Item extends StatelessWidget {
   final bool owned;
   final bool equipped;
   final VoidCallback onTap;
+  final bool diamonds;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -304,27 +588,55 @@ class _Item extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(8),
           decoration: goldFramed(color),
+          // a bright ring and glow mark the item in use
+          foregroundDecoration: equipped
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFF6CFF7A), width: 4),
+                )
+              : null,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(name.toUpperCase(),
                   textAlign: TextAlign.center, style: arenaText(14)),
-              art,
+              // shrinks on narrow phones instead of overflowing
+              Expanded(
+                  child: Center(
+                      child: FittedBox(fit: BoxFit.scaleDown, child: art))),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 alignment: Alignment.center,
                 decoration: goldFramed(
-                    owned ? const Color(0xFF2E7D32) : kNavy,
+                    equipped
+                        ? const Color(0xFF2E7D32)
+                        : owned
+                            ? const Color(0xFFB5651D)
+                            : kNavy,
                     radius: 10),
                 child: owned
-                    ? Text(equipped ? 'EQUIPPED' : 'OWNED',
-                        style: arenaText(14))
+                    ? Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                              equipped
+                                  ? Icons.check_circle
+                                  : Icons.inventory_2,
+                              color: Colors.white,
+                              size: 18),
+                          const SizedBox(width: 6),
+                          Text(equipped ? 'EQUIPPED' : 'OWNED',
+                              style: arenaText(14)),
+                        ],
+                      )
                     : Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Image.asset('assets/images/store/coins.webp',
-                              height: 20),
+                          diamonds
+                              ? const _Diamond(size: 20)
+                              : Image.asset('assets/images/store/coins.webp',
+                                  height: 20),
                           const SizedBox(width: 6),
                           Text('$price', style: arenaText(14)),
                         ],
@@ -334,4 +646,17 @@ class _Item extends StatelessWidget {
           ),
         ),
       );
+}
+
+class _Diamond extends StatelessWidget {
+  const _Diamond({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+      'assets/images/store/gems.webp',
+      width: size * 1.2,
+      height: size * 1.2,
+      cacheWidth: 96);
 }

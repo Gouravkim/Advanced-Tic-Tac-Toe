@@ -1,8 +1,11 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../game/game_state.dart';
+import '../models/pieces.dart';
+import '../services/game_state_service.dart';
 import 'arena_controller.dart';
 
 /// Board art with glowing runes, two torches and the 3x3 tap targets.
@@ -153,6 +156,8 @@ class _ArenaBoardState extends State<ArenaBoard>
     const h = ArenaBoard.height;
     const cell = w * 0.163;
     final board = widget.game.board;
+    final profile = context.watch<GameStateService>().profile;
+    final skin = setById(profile.pieceSet);
     final selected = !widget.game.isOver &&
         board.selectedPieceRow == square ~/ 3 &&
         board.selectedPieceCol == square % 3;
@@ -176,12 +181,8 @@ class _ArenaBoardState extends State<ArenaBoard>
             curve: Curves.easeOutBack,
             builder: (context, scale, child) =>
                 Transform.scale(scale: scale, child: child),
-            child: Image.asset(
-              piece.player == Player.x
-                  ? 'assets/images/game/X_baord.png'
-                  : 'assets/images/game/O_board.png',
-              cacheWidth: 256,
-            ),
+            child: Image.asset(skin.boardArt(isX: piece.player == Player.x),
+                cacheWidth: 256),
           ),
         ),
       ),

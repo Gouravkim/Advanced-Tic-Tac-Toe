@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../arena/arena_style.dart';
 import '../game/game_state.dart';
-import '../home/asset_slot.dart';
 import '../models/cosmetics.dart';
+import 'hero_art.dart';
 import 'royal_fx.dart';
 
 /// Victory, defeat or draw screen shown at the end of a round.
@@ -17,6 +17,7 @@ class ResultOverlay extends StatelessWidget {
     required this.vsAi,
     required this.coins,
     required this.champion,
+    required this.rival,
     required this.confetti,
     required this.onRematch,
     required this.onHome,
@@ -25,7 +26,8 @@ class ResultOverlay extends StatelessWidget {
   final Player? winner; // null is a draw
   final bool vsAi;
   final int? coins;
-  final Champion champion;
+  final Champion champion; // plays X
+  final Champion rival; // plays O
   final ConfettiController confetti;
   final VoidCallback onRematch;
   final VoidCallback onHome;
@@ -110,30 +112,29 @@ class ResultOverlay extends StatelessWidget {
     );
   }
 
+  /// Winners celebrate and losers rage.
   Widget _picture(bool lost) {
-    if (!vsAi && winner != null) {
-      return Image.asset(
-        winner == Player.x
-            ? 'assets/images/game/x_win_notification.png'
-            : 'assets/images/game/o_win_notification.png',
-        height: 230,
-        cacheWidth: 800,
-      );
+    if (winner == null) {
+      return HeroArt(champion: champion, size: 220, animated: false);
     }
-    final art = AssetSlot(
-      path: champion.art,
-      width: 220,
-      height: 220,
-      fallback: const Icon(Icons.shield, color: kGold, size: 110),
+    if (vsAi) {
+      return HeroArt(
+          champion: champion,
+          emotion: lost ? HeroEmotion.rage : HeroEmotion.joy,
+          size: 260);
+    }
+    Widget side(Champion hero, Player player) => Column(children: [
+          HeroArt(
+              champion: hero,
+              emotion: winner == player ? HeroEmotion.joy : HeroEmotion.rage,
+              size: winner == player ? 190 : 150),
+          Text(player == Player.x ? 'X' : 'O', style: arenaText(24)),
+        ]);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [side(champion, Player.x), side(rival, Player.o)],
     );
-    // a beaten champion turns grey
-    return lost
-        ? ColorFiltered(
-            colorFilter:
-                const ColorFilter.mode(Colors.grey, BlendMode.saturation),
-            child: art,
-          )
-        : art;
   }
 
   Widget _reward(int amount) => Container(

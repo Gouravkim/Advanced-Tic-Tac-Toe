@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../ui/hero_art.dart';
 import '../arena/arena_board.dart';
 import '../arena/arena_controller.dart';
 import '../arena/arena_style.dart';
@@ -93,6 +94,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     Future.delayed(const Duration(milliseconds: 1300), () {
       if (!mounted || !_game.isOver) return;
       final lost = _game.board.aiPlayer != null && winner == Player.o;
+      _playHeroVoice(winner, lost);
       setState(() => _showResult = true);
       if (winner != null && !lost) _confetti.play();
       // announce a new level once the result has had its moment
@@ -104,7 +106,26 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     });
   }
 
+  (Champion, Champion) _heroes() {
+    final mine =
+        championById(context.read<GameStateService>().profile.champion);
+    final rival = championById(mine.id == 'red_king' ? 'blue_king' : 'red_king');
+    return (mine, rival);
+  }
+
+  /// Your hero reacts to a win or loss; between two players the winner cheers.
+  void _playHeroVoice(Player? winner, bool lost) {
+    if (winner == null) return;
+    final (mine, rival) = _heroes();
+    final vsAi = _game.board.aiPlayer != null;
+    final hero = vsAi || winner == Player.x ? mine : rival;
+    final emotion = lost ? HeroEmotion.rage : HeroEmotion.joy;
+    HeroArt.restart(hero, emotion);
+    SoundManager.instance.playHero(hero.id, emotion.name);
+  }
+
   void _rematch() {
+    SoundManager.instance.stopEmote();
     SoundManager.instance.playGameReset();
     _confetti.stop();
     setState(() => _showResult = false);
@@ -276,12 +297,12 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildResult() {
-    final profile = context.read<GameStateService>().profile;
     return ResultOverlay(
       winner: _game.board.currentWinner,
       vsAi: _game.board.aiPlayer != null,
       coins: _coins,
-      champion: championById(profile.champion),
+      champion: _heroes().$1,
+      rival: _heroes().$2,
       confetti: _confetti,
       onRematch: _rematch,
       onHome: () => Navigator.pop(context),

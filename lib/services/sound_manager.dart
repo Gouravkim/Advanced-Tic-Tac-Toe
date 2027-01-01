@@ -126,6 +126,17 @@ class SoundManager extends ChangeNotifier {
     }
   }
 
+  /// A hero's voice; shares the emote player, so only one talks at a time.
+  Future<void> playHero(String hero, String emotion) async {
+    if (!sfxOn) return;
+    try {
+      await _emotePlayer.stop();
+      await _emotePlayer.play(AssetSource('sounds/hero_${hero}_$emotion.mp3'));
+    } catch (e) {
+      debugPrint('Hero sound failed: $e');
+    }
+  }
+
   Future<void> stopEmote() => _emotePlayer.stop();
 
   Future<void> playPiecePlacement(bool isX) =>

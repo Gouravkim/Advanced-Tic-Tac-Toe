@@ -5,9 +5,11 @@ import 'package:provider/provider.dart';
 
 import '../arena/arena_style.dart';
 import '../models/rewards.dart';
+import '../models/seasons.dart';
 import '../services/game_state_service.dart';
 import '../ui/reward_reveal.dart';
 import '../ui/royal_fx.dart';
+import '../ui/season_fx.dart';
 import '../ui/toast.dart';
 
 /// Level road and achievements, with everything that can be claimed.
@@ -35,8 +37,8 @@ class RewardsScreen extends StatelessWidget {
                 onTap: () => Toast.show(
                     context,
                     service.exchangeGems()
-                        ? '10 gems traded for 100 coins'
-                        : 'You need 10 gems to trade'),
+                        ? '10 diamonds traded for 100 coins'
+                        : 'You need 10 diamonds to trade'),
                 child: _money('gems', profile.gems),
               ),
               const SizedBox(width: 8),
@@ -78,6 +80,7 @@ class _Road extends StatefulWidget {
 class _RoadState extends State<_Road> {
   static const _extent = 132.0;
   ScrollController? _scroll;
+  int? _season; // null until first shown
 
   @override
   void dispose() {
@@ -89,19 +92,113 @@ class _RoadState extends State<_Road> {
   Widget build(BuildContext context) {
     final service = context.watch<GameStateService>();
     final level = service.profile.level;
-    final levels = levelRewards.keys.toList();
     // start at the first reward waiting to be claimed, or the current level
-    final ready = service.readyLevels;
+    final ready = [...service.readyLevels, ...service.readyPieces]..sort();
     final focus = ready.isNotEmpty ? ready.first : level;
+    final season = seasons[(_season ??= seasonOf(focus).number) - 1];
+    // a level with a new piece gets a second row
+    final rows = [
+      for (var l = season.firstLevel; l <= season.lastLevel; l++) ...[
+        if (levelRewards.containsKey(l)) (level: l, piece: false),
+        if (levelPieces.containsKey(l)) (level: l, piece: true),
+      ],
+    ];
 
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: AnimatedContainer(
+              duration: const Duration(milliseconds: 500),
+              color: season.color.withAlpha(110)),
+        ),
+        Positioned.fill(child: SeasonWeather(season: season)),
+        Column(
+          children: [
+            _picker(season, ready),
+            Expanded(
+              // a new key, so each season springs in with its own scroll
+              child: PopIn(
+                key: ValueKey(season.number),
+                child: _list(service, rows, focus),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  void _show(int number) {
+    final old = _scroll;
+    setState(() {
+      _season = number;
+      _scroll = null;
+    });
+    // the old list lets go of its controller when this frame is done
+    WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+  }
+
+  /// Season title with arrows; a dot marks rewards waiting elsewhere.
+  Widget _picker(Season season, List<int> ready) {
+    final level = context.read<GameStateService>().profile.level;
+    final locked = level < season.firstLevel;
+
+    Widget arrow(int step, IconData icon) {
+      final target = season.number + step;
+      if (target < 1 || target > seasons.length) {
+        return const SizedBox(width: 48);
+      }
+      final waiting = ready.any((l) => step < 0
+          ? l < season.firstLevel
+          : l > season.lastLevel);
+      return IconButton(
+        onPressed: () => _show(target),
+        icon: Badge(
+          isLabelVisible: waiting,
+          smallSize: 10,
+          child: Icon(icon, color: kGold, size: 30),
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      decoration: goldFramed(season.color),
+      child: Row(
+        children: [
+          arrow(-1, Icons.chevron_left),
+          Expanded(
+            child: Column(
+              children: [
+                Text('SEASON ${season.number}',
+                    style: arenaText(20, color: season.accent)),
+                Text(season.name.toUpperCase(), style: arenaText(14)),
+                Text(
+                    locked
+                        ? 'Opens at level ${season.firstLevel}'
+                        : 'Levels ${season.firstLevel} - ${season.lastLevel}',
+                    style: const TextStyle(color: Colors.white70, fontSize: 11)),
+              ],
+            ),
+          ),
+          arrow(1, Icons.chevron_right),
+        ],
+      ),
+    );
+  }
+
+  Widget _list(GameStateService service,
+      List<({int level, bool piece})> rows, int focus) {
     return LayoutBuilder(builder: (context, box) {
       final scroll = _scroll ??= ScrollController(
-          initialScrollOffset: max(0, (focus - 3) * _extent));
+          initialScrollOffset: max(
+              0, (rows.indexWhere((r) => r.level >= focus) - 1) * _extent));
       return ListView.builder(
         controller: scroll,
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
         itemExtent: _extent,
-        itemCount: levels.length,
+        itemCount: rows.length,
         itemBuilder: (context, i) => AnimatedBuilder(
           animation: scroll,
           builder: (context, child) {
@@ -118,15 +215,18 @@ class _RoadState extends State<_Road> {
                   Transform.scale(scale: 1 - away.abs() * 0.14, child: child),
             );
           },
-          child: _node(context, service, levels[i]),
+          child: _node(context, service, rows[i].level, rows[i].piece),
         ),
       );
     });
   }
 
-  Widget _node(BuildContext context, GameStateService service, int level) {
-    final reward = levelRewards[level]!;
-    final claimed = service.profile.claimedLevels.contains(level);
+  Widget _node(
+      BuildContext context, GameStateService service, int level, bool piece) {
+    final reward = (piece ? levelPieces : levelRewards)[level]!;
+    final claimed = piece
+        ? service.profile.claimedGoals.contains('lv_$level')
+        : service.profile.claimedLevels.contains(level);
     final reached = service.profile.level >= level;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -138,7 +238,8 @@ class _RoadState extends State<_Road> {
         claimed: claimed,
         ready: reached && !claimed,
         onClaim: () {
-          final given = service.claimLevel(level);
+          final given =
+              piece ? service.claimPiece(level) : service.claimLevel(level);
           if (given != null) showReward(context, given);
         },
         onLocked: () => Toast.show(context, 'Reach level $level to unlock'),

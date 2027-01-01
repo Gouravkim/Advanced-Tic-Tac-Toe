@@ -7,6 +7,10 @@ import '../arena/arena_style.dart';
 import '../home/asset_slot.dart';
 import '../models/cosmetics.dart';
 import '../models/rewards.dart';
+import '../models/pieces.dart';
+import 'piece_pair.dart';
+import 'hero_art.dart';
+import '../models/seasons.dart';
 import '../services/game_state_service.dart';
 import '../services/sound_manager.dart';
 import 'royal_fx.dart';
@@ -30,14 +34,11 @@ class RewardArt extends StatelessWidget {
         RewardType.chest => _image('chest'),
         RewardType.emote => EmoteArt(
             emote: emoteById(reward.id), size: size, animated: animated),
-        RewardType.hero => AssetSlot(
-            path: championById(reward.id).art,
-            width: size,
-            height: size,
-            fallback: Icon(Icons.shield, color: kGold, size: size * 0.6),
-          ),
+        RewardType.hero => HeroArt(
+            champion: championById(reward.id), size: size, animated: animated),
         RewardType.banner =>
           BannerAvatar(banner: bannerById(reward.id), size: size),
+        RewardType.piece => PiecePair(set: setById(reward.id), size: size),
       };
 
   Widget _image(String name) => Image.asset('assets/images/store/$name.webp',
@@ -74,6 +75,12 @@ Future<void> showLevelUp(BuildContext context) async {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text('LEVEL UP!', style: arenaText(36, color: kGold)),
+              if (level > 1 && level == seasonOf(level).firstLevel)
+                Text(
+                    'SEASON ${seasonOf(level).number}: '
+                    '${seasonOf(level).name.toUpperCase()}',
+                    textAlign: TextAlign.center,
+                    style: arenaText(16, color: seasonOf(level).accent)),
               const SizedBox(height: 8),
               PopIn(
                 order: 3,
@@ -109,9 +116,9 @@ Future<void> showLevelUp(BuildContext context) async {
   if (ready.isEmpty) return;
   final reward = service.claimLevel(ready.last);
   if (reward != null) await showReward(context, reward);
-  if (context.mounted && service.readyLevels.isNotEmpty) {
-    Toast.show(context,
-        '${service.readyLevels.length} more rewards in the Rewards tab');
+  final more = service.readyLevels.length + service.readyPieces.length;
+  if (context.mounted && more > 0) {
+    Toast.show(context, '$more more rewards in the Rewards tab');
   }
 }
 
@@ -141,6 +148,10 @@ class _RevealState extends State<_Reveal> with TickerProviderStateMixin {
     if (widget.reward.type == RewardType.emote) {
       EmoteArt.restart(emoteById(widget.reward.id));
       SoundManager.instance.playEmote(widget.reward.id);
+    } else if (widget.reward.type == RewardType.hero) {
+      final hero = championById(widget.reward.id);
+      HeroArt.restart(hero, HeroEmotion.joy);
+      SoundManager.instance.playHero(hero.id, HeroEmotion.joy.name);
     } else {
       SoundManager.instance.playWinSound(true);
     }
@@ -234,10 +245,10 @@ class _RevealState extends State<_Reveal> with TickerProviderStateMixin {
             RewardArt(reward: widget.reward, size: 140, animated: true),
             Text(
               _chest
-                  ? '+$kChestCoins COINS  +$kChestGems GEMS'
+                  ? '+$kChestCoins COINS  +$kChestGems DIAMONDS'
                   : widget.reward.title,
               textAlign: TextAlign.center,
-              style: arenaText(_chest ? 14 : 20),
+              style: arenaText(_chest ? 13 : 17),
             ),
           ],
         ),

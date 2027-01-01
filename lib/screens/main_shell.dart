@@ -23,8 +23,8 @@ class _MainShellState extends State<MainShell> {
     ('assets/images/ui/icon_store.webp', 'STORE'),
     ('assets/images/ui/icon_cards.webp', 'CARDS'),
     ('assets/images/ui/icon_home.webp', 'HOME'),
-    ('assets/images/store/chest.webp', 'REWARDS'),
-    ('assets/images/ui/icon_profile.webp', 'PROFILE'),
+    ('assets/images/ui/icon_clan.webp', 'PROFILE'),
+    ('assets/images/ui/icon_profile.webp', 'PASS / EVENTS'),
   ];
 
   int _index = kHomeTab;
@@ -70,9 +70,11 @@ class _MainShellState extends State<MainShell> {
       },
       child: Scaffold(
         backgroundColor: kNavy,
-        body: Column(
+        // the bar is drawn over the page so the chosen tab can stand taller
+        body: Stack(
           children: [
-            Expanded(
+            Positioned.fill(
+              bottom: _barHeight + MediaQuery.paddingOf(context).bottom,
               child: ClipRect(
                 child: Stack(
                   fit: StackFit.expand,
@@ -112,67 +114,109 @@ class _MainShellState extends State<MainShell> {
                 ),
               ),
             ),
-            _navBar(waiting),
+            Positioned(
+                left: 0, right: 0, bottom: 0, child: _navBar(waiting)),
           ],
         ),
       ),
     );
   }
 
-  Widget _navBar(int waiting) => Container(
-        color: const Color(0xFF0A1F4D),
-        child: SafeArea(
-          top: false,
-          child: Row(
-            children: [
-              for (final (i, tab) in _tabs.indexed)
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _go(i),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      height: 68,
-                      decoration: i == _index
-                          ? goldFramed(kRoyal, radius: 10)
-                          : const BoxDecoration(),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              AnimatedScale(
-                                scale: i == _index ? 1.15 : 1,
-                                duration: const Duration(milliseconds: 200),
-                                child: Image.asset(tab.$1,
-                                    width: 40, height: 40),
-                              ),
-                              Text(tab.$2, style: arenaText(12)),
-                            ],
-                          ),
-                          if (i == kRewardsTab && waiting > 0)
-                            Positioned(
-                              top: 4,
-                              right: 8,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 1),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFD32F2F),
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: Colors.white),
-                                ),
-                                child: Text('$waiting', style: arenaText(11)),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+  static const _barHeight = 62.0;
+  static const _raised = 14.0; // how far the chosen tab sticks out
+
+  Widget _navBar(int waiting) {
+    final inset = MediaQuery.paddingOf(context).bottom;
+    return SizedBox(
+      height: _barHeight + _raised + inset,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: _barHeight + inset,
+            child: const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF24477F), Color(0xFF0A1F4D)],
+                ),
+                border: Border(
+                    top: BorderSide(color: Color(0xFF6A93C9), width: 2)),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: inset,
+            top: 0,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final (i, tab) in _tabs.indexed)
+                  Expanded(child: _tab(i, tab.$1, tab.$2, waiting)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tab(int i, String icon, String label, int waiting) {
+    final chosen = i == _index;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _go(i),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        height: chosen ? _barHeight + _raised : _barHeight,
+        decoration: chosen
+            ? goldFramed(kRoyal, radius: 10)
+            : BoxDecoration(
+                border: Border(
+                  right: BorderSide(
+                      color: Colors.white.withAlpha(i < 4 ? 40 : 0)),
+                ),
+              ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Image.asset(icon,
+                    width: chosen ? 50 : 38, height: chosen ? 46 : 36),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label, style: arenaText(12)),
                   ),
                 ),
-            ],
-          ),
+              ],
+            ),
+            if (i == kRewardsTab && waiting > 0)
+              Positioned(
+                top: 4,
+                right: 8,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD32F2F),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.white),
+                  ),
+                  child: Text('$waiting', style: arenaText(11)),
+                ),
+              ),
+          ],
         ),
-      );
+      ),
+    );
+  }
 }

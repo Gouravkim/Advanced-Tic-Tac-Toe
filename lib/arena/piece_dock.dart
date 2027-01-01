@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../game/game_state.dart';
+import '../models/pieces.dart';
+import '../services/game_state_service.dart';
 import 'arena_controller.dart';
 import 'arena_style.dart';
 
-/// Wooden tray: O crowns on the left, X crystals on the right.
+/// Wooden tray: O pieces on the left, X pieces on the right.
 class PieceDock extends StatelessWidget {
   const PieceDock({super.key, required this.game});
 
@@ -29,9 +32,9 @@ class PieceDock extends StatelessWidget {
             left: 6,
             top: 4,
             child: Row(children: [
-              for (int i = 0; i < 3; i++) _pedestal(Player.o, i),
+              for (int i = 0; i < 3; i++) _pedestal(context, Player.o, i),
               const SizedBox(width: 18),
-              for (int i = 0; i < 3; i++) _pedestal(Player.x, i),
+              for (int i = 0; i < 3; i++) _pedestal(context, Player.x, i),
             ]),
           ),
           Positioned(
@@ -51,7 +54,9 @@ class PieceDock extends StatelessWidget {
     );
   }
 
-  Widget _pedestal(Player player, int index) {
+  Widget _pedestal(BuildContext context, Player player, int index) {
+    final profile = context.watch<GameStateService>().profile;
+    final skin = setById(profile.pieceSet);
     final tray =
         player == Player.x ? game.board.xContainers : game.board.oContainers;
     final state = tray[index];
@@ -76,13 +81,9 @@ class PieceDock extends StatelessWidget {
           child: Opacity(
             opacity: state.isUsed ? 0.12 : 1,
             child: Transform.scale(
-              scale: 1.35, // the art has wide transparent margins
-              child: Image.asset(
-                player == Player.x
-                    ? 'assets/images/game/piece_x.png'
-                    : 'assets/images/game/piece_o.png',
-                cacheWidth: 256,
-              ),
+              scale: skin.trayScale, // the art has transparent margins
+              child: Image.asset(skin.baseArt(isX: player == Player.x),
+                  cacheWidth: 256),
             ),
           ),
         ),

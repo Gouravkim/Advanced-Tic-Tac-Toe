@@ -1,17 +1,19 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../arena/arena_style.dart';
-import '../home/asset_slot.dart';
 import '../home/castle_scene.dart';
 import '../home/video_wallpaper.dart';
 import '../models/cosmetics.dart';
+import '../models/pieces.dart';
 import '../models/game_mode.dart';
 import '../services/game_state_service.dart';
 import '../services/sound_manager.dart';
 import '../ui/chest_dialog.dart';
+import '../ui/hero_art.dart';
 import '../ui/profile_banner.dart';
 import 'game_screen.dart';
 import 'mode_selection_screen.dart';
@@ -21,8 +23,8 @@ import 'settings_screen.dart';
 /// Tab numbers of the bottom bar.
 const kStoreTab = 0;
 const kHomeTab = 2;
-const kRewardsTab = 3;
-const kProfileTab = 4;
+const kProfileTab = 3;
+const kRewardsTab = 4;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onTab, required this.active});
@@ -43,14 +45,34 @@ class _HomeScreenState extends State<HomeScreen>
     duration: const Duration(seconds: 6),
   )..repeat();
 
+  /// Heroes that were tapped and are showing their other mood for a while.
+  final _tapped = <String, Timer>{};
+
+  void _tapHero(Champion hero, HeroEmotion normal) {
+    final other =
+        normal == HeroEmotion.joy ? HeroEmotion.rage : HeroEmotion.joy;
+    HeroArt.restart(hero, other);
+    SoundManager.instance.playHero(hero.id, other.name);
+    _tapped[hero.id]?.cancel();
+    setState(() {
+      _tapped[hero.id] = Timer(const Duration(seconds: 6), () {
+        if (mounted) setState(() => _tapped.remove(hero.id));
+      });
+    });
+  }
+
   @override
   void dispose() {
+    for (final timer in _tapped.values) {
+      timer.cancel();
+    }
     _anim.dispose();
     super.dispose();
   }
 
   Future<void> _open(Widget screen) async {
     SoundManager.instance.playButtonPress();
+    SoundManager.instance.stopEmote();
     // pause the video while another screen covers it, to save battery
     setState(() => _wallpaperPlaying = false);
     await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
@@ -101,7 +123,7 @@ class _HomeScreenState extends State<HomeScreen>
             bottom: false,
             // the scene grows with the phone's height, so there is no gap
             child: LayoutBuilder(builder: (context, box) {
-              final height = max(720.0, 390 * box.maxHeight / box.maxWidth);
+              final height = max(660.0, 390 * box.maxHeight / box.maxWidth);
               return Center(
                 child: FittedBox(
                   child: SizedBox(
@@ -118,40 +140,38 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  static const _boardWidth = 215.0;
+  static const _boardHeight = _boardWidth * 1106 / 1422;
+
+  /// Positions follow the design mock-up on a 390 wide canvas.
   Widget _buildScene(GameStateService service, double height) {
-    final titleTop = 112 + (height - 720) * 0.2;
-    final chipTop = height - 244;
-    final boardTop = titleTop + 130 + (chipTop - titleTop - 130 - 194) / 2;
+    final mine = championById(service.profile.champion);
+    final rival = championById(mine.id == 'red_king' ? 'blue_king' : 'red_king');
+    final boardY = height * 0.59; // centre of the board, on the castle plaza
+    final boardTop = boardY - _boardHeight / 2;
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Positioned(left: 8, right: 8, top: 4, child: _buildTopBar(service)),
+        Positioned(left: 4, right: 10, top: 10, child: _buildTopBar(service)),
         Positioned(
             left: 0,
             right: 0,
-            top: titleTop,
+            top: max(88.0, height * 0.185 - 56),
             child: _entry(_buildTitle(), -30)),
-        Positioned(left: 70, top: boardTop, child: _buildArena()),
+        Positioned(
+            left: (390 - _boardWidth) / 2, top: boardTop, child: _buildArena()),
+        Positioned(
+            left: 0, right: 0, top: boardTop - 36, child: _buildBubble()),
         // champions are drawn after the board so their weapons are not hidden
-        _hero(championById(service.profile.champion).art, -8, boardTop + 30,
-            const Color(0xFF1C4FB8), 0),
-        _hero(
-            service.profile.champion == 'red_king'
-                ? championById('blue_king').art
-                : 'assets/images/home/hero_right.png',
-            268,
-            boardTop + 30,
-            const Color(0xFFB3263E),
-            pi),
+        _hero(mine, -27, boardY - 92, HeroEmotion.joy, 0),
+        _hero(rival, 247, boardY - 92, HeroEmotion.rage, pi),
+        // only the outer edge of a hero is tappable, the board keeps the rest
+        _heroTap(mine, 0, boardY - 70, HeroEmotion.joy),
+        _heroTap(rival, 320, boardY - 70, HeroEmotion.rage),
+        if (service.canClaimGift)
+          Positioned(right: 10, top: 94, child: _buildGift()),
         Positioned(
-            left: 0, right: 0, top: chipTop, child: Center(child: _modeChip())),
-        Positioned(
-            left: 8,
-            right: 8,
-            top: height - 196,
-            child: _entry(_buildButtons(), 40)),
-        Positioned(
-            left: 60, right: 60, top: height - 62, child: _buildGift(service)),
+            left: 8, right: 8, bottom: 24, child: _entry(_buildButtons(), 40)),
       ],
     );
   }
@@ -172,92 +192,171 @@ class _HomeScreenState extends State<HomeScreen>
       children: [
         GestureDetector(
           onTap: () => widget.onTab(kProfileTab),
-          child: ProfileBanner(profile: profile),
+          child: SizedBox(
+            width: 156,
+            height: 156 * ProfileBanner.height / ProfileBanner.width,
+            child: FittedBox(child: ProfileBanner(profile: profile)),
+          ),
         ),
-        const Spacer(),
-        GestureDetector(
-          onTap: () => widget.onTab(kStoreTab),
-          child: Container(
-            height: 36,
-            margin: const EdgeInsets.only(top: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: goldFramed(kNavy, radius: 18),
-            child: Row(
-              children: [
-                Image.asset('assets/images/store/coins.webp',
-                    width: 24, height: 24),
-                const SizedBox(width: 4),
-                Text('${profile.coins}', style: arenaText(15)),
-              ],
+        const SizedBox(width: 6),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 7),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Row(
+                children: [
+                  _money('coins', profile.coins),
+                  const SizedBox(width: 8),
+                  _money('gems', profile.gems),
+                ],
+              ),
             ),
           ),
         ),
-        const SizedBox(width: 8),
-        GestureDetector(
-          onTap: () => _open(const SettingsScreen()),
-          child:
-              Image.asset('assets/images/ui/gear.webp', width: 44, height: 44),
+        const SizedBox(width: 6),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: GestureDetector(
+            onTap: () => _open(const SettingsScreen()),
+            child: Image.asset('assets/images/ui/gear.webp',
+                width: 34, height: 34),
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildTitle() => AssetSlot(
-        path: 'assets/images/home/logo.png',
-        width: 390,
-        height: 130,
-        fallback: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(
-            children: [
-              const Icon(Icons.workspace_premium, color: kGold, size: 40),
-              Text('ADVANCED', style: arenaText(34)),
-              Text('TIC-TAC-TOE', style: arenaText(40, color: kGold)),
-            ],
+  /// A coin or diamond counter with a green plus that opens the store.
+  Widget _money(String icon, int value) {
+    final text = value
+        .toString()
+        .replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+    return GestureDetector(
+      onTap: () => widget.onTab(kStoreTab),
+      child: SizedBox(
+        height: 34,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.centerLeft,
+          children: [
+            Container(
+              height: 28,
+              margin: const EdgeInsets.only(left: 12),
+              padding: const EdgeInsets.only(left: 22, right: 3),
+              decoration: goldFramed(kNavy, radius: 9),
+              child: Row(
+                children: [
+                  Text(text, style: arenaText(14)),
+                  const SizedBox(width: 6),
+                  Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF3FAE3F),
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: const Color(0xFF9BE58B)),
+                    ),
+                    child:
+                        const Icon(Icons.add, color: Colors.white, size: 17),
+                  ),
+                ],
+              ),
+            ),
+            Image.asset('assets/images/store/$icon.webp',
+                width: 32, height: 32),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTitle() => Center(
+        child: Image.asset('assets/images/home/logo.webp', width: 194),
+      );
+
+  Widget _buildBubble() => AnimatedBuilder(
+        animation: _anim,
+        builder: (context, child) => Transform.translate(
+            offset: Offset(0, 3 * _wave(6)), child: child),
+        child: Center(
+          child: GestureDetector(
+            onTap: () => _play(_selectedMode),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xF2112A5C),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: const Color(0xFF6FB8FF), width: 2),
+                  ),
+                  child: Text('TAP TO BATTLE!', style: arenaText(12)),
+                ),
+                const SizedBox(
+                  height: 7,
+                  child: OverflowBox(
+                    maxHeight: 20,
+                    child: Icon(Icons.arrow_drop_down,
+                        color: Color(0xFF6FB8FF), size: 20),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
 
-  /// Character standing beside the board, gently bobbing.
-  Widget _hero(
-      String path, double left, double top, Color color, double shift) {
+  /// Character standing beside the board, looping a mood and gently bobbing.
+  Widget _hero(Champion hero, double left, double top, HeroEmotion normal,
+      double shift) {
+    final emotion = _tapped.containsKey(hero.id)
+        ? (normal == HeroEmotion.joy ? HeroEmotion.rage : HeroEmotion.joy)
+        : normal;
     return AnimatedBuilder(
       animation: _anim,
       builder: (context, child) => Positioned(
           left: left, top: top + 4 * _wave(3, shift), child: child!),
       // taps go through to the board underneath
       child: IgnorePointer(
-        child: AssetSlot(
-          path: path,
-          width: 130,
-          height: 180,
-          alignment: Alignment.bottomCenter,
-          fallback: Container(
-            width: 56,
-            height: 130,
-            alignment: Alignment.center,
-            decoration: goldFramed(color, radius: 28),
-            child: const Icon(Icons.shield, color: kGold, size: 36),
-          ),
-        ),
+        child: HeroArt(champion: hero, emotion: emotion, size: 180),
       ),
     );
   }
 
+  Widget _heroTap(
+          Champion hero, double left, double top, HeroEmotion normal) =>
+      Positioned(
+        left: left,
+        top: top,
+        width: 70,
+        height: 140,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _tapHero(hero, normal),
+        ),
+      );
+
   Widget _buildArena() {
-    const w = 250.0;
-    const h = w * 1106 / 1422;
+    final profile = context.read<GameStateService>().profile;
+    final xArt = setById(profile.pieceSet).boardArt(isX: true);
+    final oArt = setById(profile.pieceSet).boardArt(isX: false);
+    const w = _boardWidth;
+    const h = _boardHeight;
     const cell = w * 0.163;
     Widget piece(int r, int c, String name) => Positioned(
           left: w * 0.25 + c * cell + 3,
           top: h * 0.098 + r * cell + 3,
           width: cell - 6,
           height: cell - 6,
-          child: Image.asset('assets/images/game/$name.png', cacheWidth: 128),
+          child: Image.asset(name, cacheWidth: 128),
         );
 
     return GestureDetector(
-      onTap: _openModeSelection,
+      onTap: () => _play(_selectedMode),
       child: AnimatedBuilder(
         animation: _anim,
         builder: (context, child) => Transform.translate(
@@ -271,9 +370,9 @@ class _HomeScreenState extends State<HomeScreen>
                 child: Image.asset('assets/images/game/game_board.png',
                     fit: BoxFit.fill, cacheWidth: 800),
               ),
-              piece(0, 2, 'O_board'),
-              piece(1, 0, 'X_baord'),
-              piece(1, 1, 'O_board'),
+              piece(0, 2, oArt),
+              piece(1, 0, xArt),
+              piece(1, 1, oArt),
             ],
           ),
         ),
@@ -281,99 +380,101 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _modeChip() => GestureDetector(
-        onTap: _openModeSelection,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-          decoration: goldFramed(kNavy, radius: 18),
-          child: Text('MODE: ${_selectedMode.displayName.toUpperCase()}  ▾',
-              style: arenaText(15)),
-        ),
-      );
-
   Widget _buildButtons() {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        _sideButton('friends', 'PLAY WITH\nFRIENDS', kRoyal,
-            () => _play(GameMode.twoPlayer)),
+        _sideButton('friends', () => _play(GameMode.twoPlayer)),
         AnimatedBuilder(
           animation: _anim,
           builder: (context, child) =>
               Transform.scale(scale: 1 + 0.025 * _wave(5), child: child),
-          child: ArenaButton(
-            width: 160,
-            height: 122,
-            radius: 20,
-            color: kGoldDark,
+          child: _Pressable(
             onTap: () => _play(_selectedMode),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const AssetSlot(
-                  path: 'assets/images/home/swords.png',
-                  width: 60,
-                  height: 36,
-                  fallback: Icon(Icons.bolt, color: Colors.white, size: 34),
-                ),
-                Text('BATTLE!', style: arenaText(34)),
-                Text(_selectedMode.displayName.toUpperCase(),
-                    style: arenaText(13)),
-              ],
+            child: SizedBox(
+              width: 172,
+              height: 172 * 468 / 600,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Image.asset('assets/images/home/btn_battle.webp'),
+                  // the chosen mode; tapping it opens the mode list
+                  Align(
+                    alignment: const Alignment(0, 0.6),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _openModeSelection,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                              '${_selectedMode.displayName.toUpperCase()}  ▾',
+                              style: arenaText(15)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-        _sideButton('ai', 'VS AI /\nPRACTICE',
-            const Color(0xFF6B4423), () => _play(GameMode.aiEasy)),
+        _sideButton('ai', () => _play(GameMode.aiEasy)),
       ],
     );
   }
 
-  Widget _sideButton(
-          String icon, String label, Color color, VoidCallback onTap) =>
-      ArenaButton(
-        width: 102,
-        height: 106,
-        radius: 16,
-        color: color,
-        onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Image.asset('assets/images/ui/icon_$icon.webp',
-                width: 66, height: 48),
-            const SizedBox(height: 4),
-            Text(label, textAlign: TextAlign.center, style: arenaText(13)),
-          ],
+  Widget _sideButton(String name, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: _Pressable(
+          onTap: onTap,
+          child: Image.asset('assets/images/home/btn_$name.webp', width: 99),
         ),
       );
 
-  Widget _buildGift(GameStateService service) {
-    final ready = service.canClaimGift;
-    return ArenaButton(
-      width: 270,
-      height: 48,
-      radius: 14,
-      color: ready ? const Color(0xFF2E7D32) : const Color(0xFF4B5058),
-      onTap: () {
-        if (!ready) return;
-        SoundManager.instance.playButtonPress();
-        showChestOpening(context);
-      },
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Image.asset('assets/images/store/chest.webp', height: 38),
-          const SizedBox(width: 8),
-          Text(
-              ready
-                  ? 'CLAIM FREE ${GameStateService.giftCoins} COINS'
-                  : 'NEXT GIFT TOMORROW',
-              style: arenaText(15)),
-        ],
-      ),
-    );
-  }
+  /// Shown only while the free daily coins are waiting.
+  Widget _buildGift() => _Pressable(
+        onTap: () {
+          SoundManager.instance.playButtonPress();
+          showChestOpening(context);
+        },
+        child: Column(
+          children: [
+            Image.asset('assets/images/store/chest.webp', height: 46),
+            Text('FREE', style: arenaText(12, color: kGold)),
+          ],
+        ),
+      );
+}
 
+/// Shrinks a little while held down.
+class _Pressable extends StatefulWidget {
+  const _Pressable({required this.onTap, required this.child});
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<_Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<_Pressable> {
+  bool _down = false;
+
+  void _set(bool down) => setState(() => _down = down);
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTapDown: (_) => _set(true),
+        onTapUp: (_) => _set(false),
+        onTapCancel: () => _set(false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _down ? 0.93 : 1,
+          duration: const Duration(milliseconds: 90),
+          child: widget.child,
+        ),
+      );
 }

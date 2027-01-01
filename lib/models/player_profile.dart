@@ -1,3 +1,4 @@
+import 'pieces.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 
@@ -23,7 +24,9 @@ class PlayerProfile {
   String champion;
   List<String> ownedChampions;
   String lastGiftDate; // yyyy-mm-dd of the last free gift
-  int gems;
+  int gems; // shown to players as diamonds
+  List<String> ownedPieces;
+  String pieceSet;
   int seenLevel; // highest level already announced
   List<int> claimedLevels;
   List<String> claimedGoals;
@@ -51,6 +54,8 @@ class PlayerProfile {
     this.champion = 'blue_king',
     List<String>? ownedChampions,
     this.gems = 0,
+    List<String>? ownedPieces,
+    this.pieceSet = 'classic',
     this.seenLevel = 1,
     List<int>? claimedLevels,
     List<String>? claimedGoals,
@@ -61,6 +66,7 @@ class PlayerProfile {
         ownedBanners = ownedBanners ?? ['royal'],
         ownedEmotes = ownedEmotes ?? ['thumbs', 'laugh', 'cheer'],
         ownedChampions = ownedChampions ?? ['blue_king', 'red_king'],
+        ownedPieces = ownedPieces ?? ['classic'],
         claimedLevels = claimedLevels ?? [],
         claimedGoals = claimedGoals ?? [];
 
@@ -102,6 +108,8 @@ class PlayerProfile {
     'champion': champion,
     'ownedChampions': ownedChampions,
     'gems': gems,
+    'ownedPieces': ownedPieces,
+    'pieceSet': pieceSet,
     'seenLevel': seenLevel,
     'claimedLevels': claimedLevels,
     'claimedGoals': claimedGoals,
@@ -140,6 +148,16 @@ class PlayerProfile {
         : List<String>.from(json['ownedChampions']),
     lastGiftDate: json['lastGiftDate'] ?? '',
     gems: json['gems'] ?? 0,
+    // older saves stored single pieces; owning either one gives the set
+    ownedPieces: {
+      'classic',
+      for (final id in List<String>.from(json['ownedPieces'] ?? []))
+        setById(id).id,
+    }.toList(),
+    pieceSet: setById(json['pieceSet'] ??
+            (json['pieceX'] == 'x_classic' ? json['pieceO'] : json['pieceX']) ??
+            'classic')
+        .id,
     seenLevel: json['seenLevel'] ?? 1,
     claimedLevels: List<int>.from(json['claimedLevels'] ?? []),
     claimedGoals: List<String>.from(json['claimedGoals'] ?? []),

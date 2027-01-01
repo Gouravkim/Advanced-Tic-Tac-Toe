@@ -3,6 +3,7 @@ import '../models/player_profile.dart';
 import '../models/game_history.dart';
 import '../models/cosmetics.dart';
 import '../models/rewards.dart';
+import '../models/pieces.dart';
 import 'storage_service.dart'; // 👈 THIS LINE IS CRUCIAL! MAKE SURE IT IS HERE
 
 
@@ -180,8 +181,55 @@ class GameStateService extends ChangeNotifier {
           if (g.isDone(_profile) && !_profile.claimedGoals.contains(g.id)) g,
       ];
 
-  int get claimable =>
-      _isLoading ? 0 : readyLevels.length + readyGoals.length;
+  /// Levels whose bonus piece is waiting.
+  List<int> get readyPieces => [
+        for (final level in levelPieces.keys)
+          if (level <= _profile.level &&
+              !_profile.claimedGoals.contains('lv_$level'))
+            level,
+      ];
+
+  int get claimable => _isLoading
+      ? 0
+      : readyLevels.length + readyGoals.length + readyPieces.length;
+
+  Reward? claimPiece(int level) {
+    if (_isLoading || !readyPieces.contains(level)) return null;
+    _profile.claimedGoals.add('lv_$level');
+    return _grant(levelPieces[level]!);
+  }
+
+  Future<bool> buyPiece(PieceSet skin) async {
+    if (_isLoading || _profile.ownedPieces.contains(skin.id)) return false;
+    if (skin.diamonds) {
+      if (_profile.gems < skin.price) return false;
+      _profile.gems -= skin.price;
+    } else {
+      if (_profile.coins < skin.price) return false;
+      _profile.coins -= skin.price;
+    }
+    _profile.ownedPieces.add(skin.id);
+    notifyListeners();
+    await StorageService.saveProfile(_profile);
+    return true;
+  }
+
+  Future<void> equipPiece(PieceSet skin) async {
+    if (_isLoading || !_profile.ownedPieces.contains(skin.id)) return;
+    _profile.pieceSet = skin.id;
+    notifyListeners();
+    await StorageService.saveProfile(_profile);
+  }
+
+  /// Trades 150 coins for 10 diamonds.
+  bool buyDiamonds() {
+    if (_isLoading || _profile.coins < 150) return false;
+    _profile.coins -= 150;
+    _profile.gems += 10;
+    notifyListeners();
+    StorageService.saveProfile(_profile);
+    return true;
+  }
 
   /// Returns what was actually given, or null if it cannot be claimed.
   Reward? claimLevel(int level) {
@@ -223,6 +271,10 @@ class GameStateService extends ChangeNotifier {
         given = unlock(_profile.ownedChampions, championById(reward.id).price);
       case RewardType.banner:
         given = unlock(_profile.ownedBanners, bannerById(reward.id).price);
+      case RewardType.piece:
+        final skin = setById(reward.id);
+        given = unlock(_profile.ownedPieces,
+            skin.diamonds ? skin.price * 10 : skin.price);
     }
     notifyListeners();
     StorageService.saveProfile(_profile);

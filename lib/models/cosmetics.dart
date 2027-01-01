@@ -27,6 +27,11 @@ const banners = [
   BannerStyle('crown', 'Golden Queen', Color(0xFF9A6B12), 300, Icons.auto_awesome),
   BannerStyle('stone', 'Stone Golem', Color(0xFF4B5058), 100, Icons.fort),
   BannerStyle('wizard', 'Mystic Wizard', Color(0xFF2A2478), 250, Icons.auto_fix_high),
+  // season rewards
+  BannerStyle('ember', 'Ember Lord', Color(0xFFB8420F), 800, Icons.whatshot),
+  BannerStyle('glacial', 'Glacial Crest', Color(0xFF1F7FA8), 900, Icons.severe_cold),
+  BannerStyle('grove', 'Forest Warden', Color(0xFF1F6B3A), 1000, Icons.forest),
+  BannerStyle('void', 'Star Walker', Color(0xFF3B1E78), 1200, Icons.nights_stay),
 ];
 
 const emotes = [
@@ -49,6 +54,17 @@ const emotes = [
   Emote('mindblown', 'Mind Blown Wizard', '🤯', 300),
 ];
 
+/// The feelings every hero can act out. To add one, add it here and supply
+/// `characters/anim/<hero>_<name>.webp` and `sounds/hero_<hero>_<name>.mp3`.
+enum HeroEmotion {
+  joy('JOY', Icons.celebration),
+  rage('RAGE', Icons.local_fire_department);
+
+  const HeroEmotion(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
 /// A champion who stands on the left of the home screen.
 class Champion {
   const Champion(this.id, this.name, this.color, this.price);
@@ -56,7 +72,9 @@ class Champion {
   final String name;
   final Color color;
   final int price;
-  String get art => 'assets/images/characters/$id.png';
+  String get art => 'assets/images/characters/$id.webp';
+  String anim(HeroEmotion e) =>
+      'assets/images/characters/anim/${id}_${e.name}.webp';
 }
 
 const champions = [
